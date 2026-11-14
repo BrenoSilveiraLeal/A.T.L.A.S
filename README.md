@@ -2,7 +2,7 @@
 
 **Autonomous Trading & Learning Agent System** — plataforma pessoal de análise, agentes por ativo, controles de risco e auditoria para ações à vista B3.
 
-**Estado do projeto (08/11/2026):** análise e simulação estão configuradas para funcionar na nuvem; execução real permanece bloqueada. O painel publicado é https://atlas-pi-bice.vercel.app (login com senha + TOTP). O Supabase Cron chama `atlas-tick` a cada minuto; a implantação foi documentada em 22/10/2026. A ponte MT5 com o perfil Genial (`GENIAL_MT5_SWING`) foi validada somente para leitura e depende do PC ligado e do MetaTrader aberto. Nenhuma ordem real foi enviada e não há PIX automático. Consulte [LIVE_READINESS.md](docs/LIVE_READINESS.md) antes de qualquer operação real.
+**Estado do projeto (08/11/2026):** análise e simulação estão configuradas para funcionar na nuvem; execução real permanece bloqueada. A ponte MT5 com o perfil Genial (`GENIAL_MT5_SWING`) foi validada somente para leitura e depende do PC ligado e do MetaTrader aberto. Nenhuma ordem real foi enviada e não há PIX automático. Consulte [LIVE_READINESS.md](docs/LIVE_READINESS.md) antes de qualquer operação real.
 
 Comece pela [decisão do Executor/gateway](docs/EXECUTION_GATEWAY_DECISION.md), [pesquisa de corretoras](docs/BROKER_RESEARCH.md), [custos](COST.md) e [roadmap](docs/ROADMAP.md). Os 37 tópicos do pedido estão na [matriz de requisitos](docs/REQUIREMENTS.md).
 
@@ -55,15 +55,11 @@ npm ci
 Copy-Item .env.example .env.local
 ```
 
-Na instalação atual, `.env.local` já está configurado. Preserve esse arquivo; a cópia do exemplo acima é apenas para uma instalação nova.
-
-O repositório remoto pode não conter esta implementação até os commits locais serem enviados. Os comandos e arquivos desta entrega estão na pasta de trabalho atual. O OneDrive já causou `EPERM` ao Next.js remover um artefato de `.next`; se isso reaparecer, registre a falha sem tentar contornar bloqueios de permissão.
+Crie `.env.local` a partir do exemplo e preencha apenas no seu ambiente local. Nunca publique esse arquivo.
 
 ## 4. Supabase do ATLAS
 
-O projeto [ATLAS no Supabase](https://supabase.com/dashboard/project/bxikkprpvfirjlmnxqhh) já foi criado na organização **BrenoSilveiraLeal's**, região `sa-east-1`, plano Free, com custo informado de **US$ 0/mês**. O proprietário indicado já está vinculado ao banco e o login com MFA foi validado. Os projetos de outros produtos não foram alterados. Nesta instalação, avance para o login da seção 7; não recrie o banco nem o usuário.
-
-Somente para uma instalação nova:
+Configure um projeto Supabase próprio para uma instalação nova:
 
 1. Entre em [Supabase Dashboard](https://supabase.com/dashboard).
 2. Clique **New project**, escolha sua organização, nome `atlas` e região próxima ao Brasil. Confira o plano antes de criar. Não reutilize bancos de outros produtos. O Free tem limite de projetos; consulte [COST.md](COST.md).
@@ -103,7 +99,7 @@ Alternativa para manutenção com histórico do CLI: consulte `npx supabase --he
 
 ## 6. Configurar variáveis
 
-Na instalação atual, URL, chaves modernas, proprietário e segredo cron já estão em `.env.local`, ignorado pelo Git. As credenciais são usadas somente no servidor. Em uma instalação nova, preencha:
+Preencha as variáveis necessárias em `.env.local`, que é ignorado pelo Git. As credenciais privadas são usadas somente no servidor:
 
 | Variável | Valor / finalidade |
 |---|---|
@@ -127,9 +123,9 @@ npm run build
 npm run local
 ```
 
-`npm run local` inicia o painel e aciona o scheduler a cada 60 segundos, sem chamadas sobrepostas; cada agente segue o intervalo configurado. Mantenha esse terminal aberto e use `Ctrl+C` para encerrar. É necessário acesso à internet para Supabase e fontes públicas. O comando recusa outra instância na porta 3000 e exige live desativado. Para editar o código, `npm run dev` inicia apenas o servidor de desenvolvimento. Se o build encontrar `EPERM` no OneDrive, consulte o resultado atual em [VALIDATION.md](docs/VALIDATION.md).
+`npm run local` inicia o painel e aciona o scheduler a cada 60 segundos, sem chamadas sobrepostas; cada agente segue o intervalo configurado. Mantenha esse terminal aberto e use `Ctrl+C` para encerrar. É necessário acesso à internet para Supabase e fontes públicas. O comando recusa outra instância na porta 3000 e exige live desativado. Para editar o código, `npm run dev` inicia apenas o servidor de desenvolvimento. Consulte [VALIDATION.md](docs/VALIDATION.md) para o histórico de verificações.
 
-**Nesta instalação, senha e TOTP já foram configurados e o painel protegido foi acessado.** Use o login habitual; não regenere acesso inicial nem recrie o autenticador. `.supabase/atlas-owner-setup.html` foi encerrado como link de primeiro acesso. Em uma instalação nova, o script administrativo `scripts/bootstrap-supabase-owner.mjs` pode preparar o acesso sem enviar e-mail; ele é recusado depois de MFA verificado. Arquivos administrativos são privados e ignorados pelo Git.
+Em uma instalação nova, o script administrativo `scripts/bootstrap-supabase-owner.mjs` pode preparar o acesso sem enviar e-mail; ele é recusado depois de MFA verificado. Arquivos administrativos são privados e ignorados pelo Git.
 
 Abra **http://127.0.0.1:3000**. Com a configuração presente, o acesso redireciona para `/login`. Novos cadastros e login anônimo estão desativados; os JWTs expiram em 900 segundos.
 

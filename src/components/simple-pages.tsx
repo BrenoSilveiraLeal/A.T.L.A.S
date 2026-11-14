@@ -317,7 +317,7 @@ function TestNotice({ connected }: { connected: boolean }) {
   return (
     <section className="panel">
       <div className="section-heading"><h2>Avisos por e-mail</h2></div>
-      <p className="muted">Ordens, compras e vendas executadas, recusas da Genial, falta de dinheiro, erros e depósitos chegam no sino e no e-mail brenosilveiraleal@gmail.com.</p>
+      <p className="muted">Ordens, compras e vendas executadas, recusas da Genial, falta de dinheiro, erros e depósitos chegam no sino e no endereço de e-mail configurado no servidor.</p>
       <button type="button" className="secondary" onClick={() => void send()}>Enviar aviso de teste</button>
       {message && <p className="muted" role="status">{message}</p>}
     </section>

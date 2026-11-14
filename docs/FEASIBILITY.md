@@ -19,7 +19,7 @@ Pesquisa inicial: 13/09/2026; configuração atualizada em 15/09/2026. Decisão 
 | Credencial de execução | BLOCKED | Credencial oficial server-side, escopos mínimos, expiração e revogação testadas |
 | Confirmação e recuperação de ordem | BLOCKED | Consulta por identificador idempotente, fills únicos, cancelamento e timeout certificados |
 | Feed elegível e sessão B3 | BLOCKED | Contrato de atualidade/licença, calendário e estados intraday oficiais |
-| Supabase ATLAS | CONFIGURED | Projeto `bxikkprpvfirjlmnxqhh`, Free, `sa-east-1`, organização BrenoSilveiraLeal's; seis migrations, 33 tabelas com RLS e proprietário cadastrado |
+| Supabase ATLAS | CONFIGURED | Banco Supabase com Auth e RLS; configuração de projeto e credenciais pertencem ao ambiente de implantação e não devem ser publicadas |
 | Acesso do proprietário | PENDING | Senha e TOTP precisam ser definidos/verificados pelo acesso inicial preparado; login AAL2 real ainda não certificado |
 | Aplicação na nuvem | DEFERRED | Proprietário escolheu execução local + Supabase Free; publicação, scheduler remoto e teste com computador desligado ficam para etapa futura |
 | PIX automatizado | BLOCKED | API que suporta conta e operação; callback/consulta independente e idempotência |

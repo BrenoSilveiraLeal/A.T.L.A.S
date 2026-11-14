@@ -117,7 +117,7 @@ Lint, typecheck e build passaram. Suíte anterior a esta continuação: 163 test
 
 Suíte ampliada: **348 testes passaram, três smokes opt-in ignorados, em 20 arquivos**. Lint, tipagem e build passaram. A suíte inclui histórico patrimonial por conta, revisões/configuração de agentes, integração de API/scheduler, acesso inicial e verificação remota por leitura. `npm run local` inicia painel e scheduler, com tick real `OK`; encerramento/reinício e limitação de chamadas foram verificados. O smoke anterior da CVM passou com ZIP oficial anual e rubrica rastreável. O navegador verificou bloqueios sem sessão e setup em desktop/mobile; isso não certifica login AAL2. Detalhes em [VALIDATION.md](VALIDATION.md) e [CVM_FUNDAMENTALS.md](CVM_FUNDAMENTALS.md).
 
-O projeto ATLAS (`bxikkprpvfirjlmnxqhh`) foi criado na organização BrenoSilveiraLeal's, Supabase Free, `sa-east-1`, US$ 0/mês. Naquela etapa, seis migrations foram aplicadas e 33 tabelas públicas tinham RLS. Proprietário único e `.env.local` foram configurados; o acesso inicial temporário foi preparado sem e-mail. A aplicação e o scheduler permaneceram locais e a implantação Vercel foi adiada. A RPC e 26 tabelas sensíveis recusaram acesso anônimo no gateway real.
+Naquela etapa, seis migrations foram aplicadas e 33 tabelas públicas tinham RLS. A aplicação e o scheduler permaneceram locais e a implantação externa foi adiada. A RPC e 26 tabelas sensíveis recusaram acesso anônimo no gateway real.
 
 ### Reorientação em 16/09/2026
 
