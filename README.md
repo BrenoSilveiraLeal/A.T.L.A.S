@@ -107,7 +107,7 @@ Preencha as variáveis necessárias em `.env.local`, que é ignorado pelo Git. A
 | `SUPABASE_PUBLISHABLE_KEY` | Chave pública Supabase, utilizada pelo backend BFF |
 | `SUPABASE_SERVICE_ROLE_KEY` | Chave secret/service role; acesso privilegiado somente no servidor |
 | `ATLAS_OWNER_ID` | UUID do proprietário registrado em `system_state` |
-| `ATLAS_APP_URL` | Local: `http://127.0.0.1:3000`; produção: origem HTTPS exata |
+| `ATLAS_APP_URL` | Local: padrão `http://127.0.0.1:3000` (use outra porta se a padrão estiver ocupada); produção: origem HTTPS exata |
 | `BRAPI_API_TOKEN` | Token obtido no painel oficial brapi; necessário para seu universo de ativos |
 | `CRON_SECRET` | Segredo aleatório forte, igual no servidor Next e na Edge Function |
 | `SESSION_COOKIE_SECURE` | `false` somente para HTTP local; `true` em produção HTTPS |
@@ -123,7 +123,7 @@ npm run build
 npm run local
 ```
 
-`npm run local` inicia o painel e aciona o scheduler a cada 60 segundos, sem chamadas sobrepostas; cada agente segue o intervalo configurado. Mantenha esse terminal aberto e use `Ctrl+C` para encerrar. É necessário acesso à internet para Supabase e fontes públicas. O comando recusa outra instância na porta 3000 e exige live desativado. Para editar o código, `npm run dev` inicia apenas o servidor de desenvolvimento. Consulte [VALIDATION.md](docs/VALIDATION.md) para o histórico de verificações.
+`npm run local` inicia o painel e aciona o scheduler a cada 60 segundos, sem chamadas sobrepostas; cada agente segue o intervalo configurado. Mantenha esse terminal aberto e use `Ctrl+C` para encerrar. É necessário acesso à internet para Supabase e fontes públicas. O comando recusa outra instância na porta configurada em `ATLAS_APP_URL` e exige live desativado. Para editar o código, `npm run dev` inicia apenas o servidor de desenvolvimento. Consulte [VALIDATION.md](docs/VALIDATION.md) para o histórico de verificações.
 
 Em uma instalação nova, o script administrativo `scripts/bootstrap-supabase-owner.mjs` pode preparar o acesso sem enviar e-mail; ele é recusado depois de MFA verificado. Arquivos administrativos são privados e ignorados pelo Git.
 

@@ -6,10 +6,22 @@ import { pathToFileURL } from "node:url";
 import { parseEnv } from "node:util";
 import { setTimeout as delay } from "node:timers/promises";
 
-export function validateLocalConfiguration(env) {
-  if (!/^http:\/\/127\.0\.0\.1:3000\/?$/.test(env.ATLAS_APP_URL ?? "")) {
-    throw new Error("Configure ATLAS_APP_URL=http://127.0.0.1:3000 para execução local.");
+const DEFAULT_LOCAL_URL = "http://127.0.0.1:3000";
+
+function parseLocalUrl(value) {
+  let url;
+  try { url = new URL(value ?? ""); }
+  catch { throw new Error("Configure ATLAS_APP_URL com uma origem HTTP local, por exemplo http://127.0.0.1:3000."); }
+  const port = Number(url.port);
+  if (url.protocol !== "http:" || url.hostname !== "127.0.0.1" || url.username || url.password ||
+      url.pathname !== "/" || url.search || url.hash || !Number.isInteger(port) || port < 1 || port > 65535) {
+    throw new Error("Configure ATLAS_APP_URL com uma origem HTTP local, por exemplo http://127.0.0.1:3000.");
   }
+  return { origin: url.origin, port };
+}
+
+export function validateLocalConfiguration(env) {
+  parseLocalUrl(env.ATLAS_APP_URL);
   // Real money runs only here (next to MetaTrader) and must be stated explicitly; the owner's
   // panel switch and the bridge's own execution switch are still required on top of this.
   if (!["true", "false"].includes(env.LIVE_TRADING_ENABLED)) throw new Error("Defina LIVE_TRADING_ENABLED=false (ou true para dinheiro real).");
@@ -25,9 +37,9 @@ export function validateLocalConfiguration(env) {
 
 // The caller awaits each tick before scheduling another. Never log bodies, IDs,
 // headers, URLs from errors or provider messages: they can contain private data.
-export async function tickLocalScheduler(secret, signal, transport = fetch) {
+export async function tickLocalScheduler(secret, signal, transport = fetch, baseUrl = DEFAULT_LOCAL_URL) {
   try {
-    const response = await transport("http://127.0.0.1:3000/api/cron", {
+    const response = await transport(`${baseUrl}/api/cron`, {
       method: "POST", headers: { authorization: `Bearer ${secret}` },
       signal: AbortSignal.any([signal, AbortSignal.timeout(55000)]), redirect: "error",
     });
@@ -46,9 +58,9 @@ export async function tickLocalScheduler(secret, signal, transport = fetch) {
 }
 
 // One headline per call; the local model may take minutes on a CPU. Never logs titles.
-export async function tickNewsAi(secret, signal, transport = fetch) {
+export async function tickNewsAi(secret, signal, transport = fetch, baseUrl = DEFAULT_LOCAL_URL) {
   try {
-    const response = await transport("http://127.0.0.1:3000/api/news-ai", {
+    const response = await transport(`${baseUrl}/api/news-ai`, {
       method: "POST", headers: { authorization: `Bearer ${secret}` },
       signal: AbortSignal.any([signal, AbortSignal.timeout(240000)]), redirect: "error",
     });
@@ -58,9 +70,9 @@ export async function tickNewsAi(secret, signal, transport = fetch) {
   } catch { return { status: signal.aborted ? "STOPPED" : "UNAVAILABLE" }; }
 }
 
-async function newsAiLoop(secret, signal) {
+async function newsAiLoop(secret, signal, baseUrl) {
   while (!signal.aborted) {
-    const result = await tickNewsAi(secret, signal);
+    const result = await tickNewsAi(secret, signal, fetch, baseUrl);
     if (signal.aborted || result.status === "DISABLED") return;
     if (result.status === "READ") console.log(JSON.stringify({ component: "news-ai", status: "READ" }));
     const wait = result.status === "READ" ? 5000 : result.status === "IDLE" ? 60000 : 120000;
@@ -69,9 +81,9 @@ async function newsAiLoop(secret, signal) {
 }
 
 // Real-money tick (the server answers OFF unless every switch is on). Logs only the status.
-export async function tickLive(secret, signal, transport = fetch) {
+export async function tickLive(secret, signal, transport = fetch, baseUrl = DEFAULT_LOCAL_URL) {
   try {
-    const response = await transport("http://127.0.0.1:3000/api/live", {
+    const response = await transport(`${baseUrl}/api/live`, {
       method: "POST", headers: { authorization: `Bearer ${secret}` },
       signal: AbortSignal.any([signal, AbortSignal.timeout(55000)]), redirect: "error",
     });
@@ -81,10 +93,10 @@ export async function tickLive(secret, signal, transport = fetch) {
   } catch { return { status: signal.aborted ? "STOPPED" : "UNAVAILABLE" }; }
 }
 
-async function liveLoop(secret, signal) {
+async function liveLoop(secret, signal, baseUrl) {
   let last = "";
   while (!signal.aborted) {
-    const result = await tickLive(secret, signal);
+    const result = await tickLive(secret, signal, fetch, baseUrl);
     if (signal.aborted) return;
     if (result.status !== last) { console.log(JSON.stringify({ component: "live", status: result.status })); last = result.status; }
     const fast = ["CHECKED", "MONITORING", "IDLE"].includes(result.status);
@@ -92,11 +104,11 @@ async function liveLoop(secret, signal) {
   }
 }
 
-async function requireAvailablePort() {
+async function requireAvailablePort(port) {
   await new Promise((resolvePort, reject) => {
     const probe = createServer();
-    probe.once("error", () => reject(new Error("A porta 3000 está ocupada. Encerre o servidor ATLAS anterior antes de usar npm run local.")));
-    probe.listen(3000, "127.0.0.1", () => probe.close(resolvePort));
+    probe.once("error", () => reject(new Error(`A porta ${port} está ocupada. Encerre o servidor ATLAS anterior ou escolha outra porta em ATLAS_APP_URL.`)));
+    probe.listen(port, "127.0.0.1", () => probe.close(resolvePort));
   });
 }
 
@@ -107,11 +119,12 @@ export async function runLocal() {
     console.error(error.code === "ENOENT" ? "Configure .env.local antes de iniciar o ATLAS." : error.message);
     process.exitCode = 1; return;
   }
+  const { origin: baseUrl, port } = parseLocalUrl(env.ATLAS_APP_URL);
   const lowDiskBuild = await access(".next-low-disk/BUILD_ID").then(() => true, () => false);
   const buildDir = lowDiskBuild ? ".next-low-disk" : ".next";
   try { await access(`${buildDir}/BUILD_ID`); }
   catch { console.error("Execute npm run build antes de npm run local."); process.exitCode = 1; return; }
-  try { await requireAvailablePort(); }
+  try { await requireAvailablePort(port); }
   catch (error) { console.error(error.message); process.exitCode = 1; return; }
   const controller = new AbortController();
   let server;
@@ -126,9 +139,9 @@ export async function runLocal() {
     await new Promise((ready, reject) => {
       let readySeen = false;
       let startupOutput = "";
-      const timer = setTimeout(() => reject(new Error("O servidor não iniciou em 30 segundos.")), 30000);
-      const fail = () => { clearTimeout(timer); reject(new Error("Não foi possível iniciar o servidor local. Confira o build e a porta 3000.")); };
-      server = spawn(process.execPath, [resolve("node_modules/next/dist/bin/next"), "start", "--hostname", "127.0.0.1", "--port", "3000"], {
+      const timer = setTimeout(() => reject(new Error(`O servidor não iniciou em 30 segundos na porta ${port}.`)), 30000);
+      const fail = () => { clearTimeout(timer); reject(new Error(`Não foi possível iniciar o servidor local. Confira o build e a porta ${port}.`)); };
+      server = spawn(process.execPath, [resolve("node_modules/next/dist/bin/next"), "start", "--hostname", "127.0.0.1", "--port", String(port)], {
         cwd: process.cwd(), windowsHide: true, stdio: ["ignore", "pipe", "pipe"],
         env: { ...process.env, ...env, ...(lowDiskBuild ? { ATLAS_LOW_DISK_BUILD: "true" } : {}), NODE_ENV: "production", FORCE_COLOR: "0" },
       });
@@ -148,18 +161,18 @@ export async function runLocal() {
         }
       });
     });
-    console.log("ATLAS disponível em http://127.0.0.1:3000. Análises locais a cada 60 segundos; Ctrl+C encerra o programa.");
-    void liveLoop(env.CRON_SECRET, controller.signal);
-    if (env.ATLAS_NEWS_AI) { console.log(`Leitura de notícias por IA ligada (${env.ATLAS_NEWS_AI}).`); void newsAiLoop(env.CRON_SECRET, controller.signal); }
+    console.log(`ATLAS disponível em ${baseUrl}. Análises locais a cada 60 segundos; Ctrl+C encerra o programa.`);
+    void liveLoop(env.CRON_SECRET, controller.signal, baseUrl);
+    if (env.ATLAS_NEWS_AI) { console.log(`Leitura de notícias por IA ligada (${env.ATLAS_NEWS_AI}).`); void newsAiLoop(env.CRON_SECRET, controller.signal, baseUrl); }
     while (!controller.signal.aborted) {
       const started = Date.now();
-      const result = await tickLocalScheduler(env.CRON_SECRET, controller.signal);
+      const result = await tickLocalScheduler(env.CRON_SECRET, controller.signal, fetch, baseUrl);
       if (controller.signal.aborted) break;
       console.log(JSON.stringify({ component: "local-scheduler", ...result }));
       await delay(Math.max(0, 60000 - (Date.now() - started)), undefined, { signal: controller.signal }).catch(() => {});
     }
   } catch {
-    if (!controller.signal.aborted) { console.error("Inicialização local indisponível. Confira npm run build e a porta 3000."); process.exitCode = 1; }
+    if (!controller.signal.aborted) { console.error(`Inicialização local indisponível. Confira npm run build e a porta ${port}.`); process.exitCode = 1; }
   } finally {
     stop();
     process.removeListener("SIGINT", stop);
