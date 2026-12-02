@@ -22,6 +22,7 @@ __pycache__/
 *.sqlite3-wal
 *.sqlite3-shm
 .venv-mt5/
+.venv-mt5-base/
 
 # Claude Code local settings (personal permissions)
 .claude/settings.local.json

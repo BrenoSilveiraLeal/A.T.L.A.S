@@ -69,13 +69,13 @@ export async function loadLive(db: SupabaseClient, ownerId: string) {
   const spent = fills.data.filter((f) => f.side === "BUY").reduce((s, f) => s + value(f), 0);
   const received = fills.data.filter((f) => f.side === "SELL").reduce((s, f) => s + value(f), 0);
   const fees = fills.data.reduce((s, f) => s + Number(f.fee), 0);
-  // Dividends and JCP (lib/dividends): net, counted as cash from the payment date.
+  // A scheduled payment is not evidence of broker credit. Only confirmed receipts enter cash.
   const today = saoPauloClock(new Date()).date;
-  const paidDividends = (dividends.data ?? []).filter((d) => String(d.payment_date) <= today).reduce((s, d) => s + Number(d.net), 0);
-  const upcomingDividends = (dividends.data ?? []).filter((d) => String(d.payment_date) > today).reduce((s, d) => s + Number(d.net), 0);
+  const paidDividends = (dividends.data ?? []).filter((d) => d.received_on && String(d.received_on) <= today).reduce((s, d) => s + Number(d.received_net), 0);
+  const upcomingDividends = (dividends.data ?? []).filter((d) => !d.received_on && String(d.payment_date) > today).reduce((s, d) => s + Number(d.net), 0);
   return {
     genial: { deposited: ceiling, spent, received, fees, dividends: Math.round(paidDividends * 100) / 100, upcomingDividends: Math.round(upcomingDividends * 100) / 100,
-      confirmedDividends: (dividends.data ?? []).reduce((sum, row) => sum + (row.received_on ? Number(row.received_net) : 0), 0),
+      confirmedDividends: paidDividends,
       free: Math.round((ceiling - spent + received - fees + paidDividends) * 100) / 100 },
     switches: { panel: settings.data?.enabled === true, computer: process.env.LIVE_TRADING_ENABLED === "true", bridge,
       killSwitch: state.data?.global_kill_switch ?? true, reason: state.data?.kill_switch_reason ?? null },

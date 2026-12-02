@@ -4,6 +4,8 @@
 
 **Estado do projeto (08/11/2026):** análise e simulação estão configuradas para funcionar na nuvem; execução real permanece bloqueada. A ponte MT5 com o perfil Genial (`GENIAL_MT5_SWING`) foi validada somente para leitura e depende do PC ligado e do MetaTrader aberto. Nenhuma ordem real foi enviada e não há PIX automático. Consulte [LIVE_READINESS.md](docs/LIVE_READINESS.md) antes de qualquer operação real.
 
+**Atualização DASH (01/12/2026):** o feed paper usa o coletor MT5 somente leitura; a rota ATLAS de cotações locais usa o processo separado `gateways/mt5/quotes_readonly.py` na porta 8786, autenticado por `ATLAS_QUOTES_TOKEN` e limitado aos ativos ativos do proprietário. A lista de execução real, a ponte 8785 e as travas do piloto continuam independentes. `npm run dash:ready` mostra os bloqueios do DASH sem alterar o banco. As sete migrations pendentes foram registradas no remoto com IDs `20261201060419` a `20261201060523`; o bundle local `supabase/apply-dash-pending.sql` é apenas registro e não deve ser reaplicado.
+
 Comece pela [decisão do Executor/gateway](docs/EXECUTION_GATEWAY_DECISION.md), [pesquisa de corretoras](docs/BROKER_RESEARCH.md), [custos](COST.md) e [roadmap](docs/ROADMAP.md). Os 37 tópicos do pedido estão na [matriz de requisitos](docs/REQUIREMENTS.md).
 
 ## 1. Como as partes se conectam
@@ -129,6 +131,12 @@ Em uma instalação nova, o script administrativo `scripts/bootstrap-supabase-ow
 
 Abra **http://127.0.0.1:3000**. Com a configuração presente, o acesso redireciona para `/login`. Novos cadastros e login anônimo estão desativados; os JWTs expiram em 900 segundos.
 
+### Cotações locais do ATLAS e DASH paper
+
+`scripts/start-atlas.ps1` inicia também o leitor de cotações somente leitura em `127.0.0.1:8786`. Configure `ATLAS_QUOTES_TOKEN` em `.env.local` (o token local já foi criado sem ser exibido) e mantenha `ATLAS_QUOTES_PORT=8786` e `ATLAS_MT5_SERVER_UTC_OFFSET_MINUTES=-180` quando esse for o offset informado pelo terminal. A lista permitida vem dos ativos ativos em `assets`; o endpoint não oferece RPC de ordens. A ponte de execução 8785 e a allowlist aprovada de instrumentos reais não mudam. O fallback é apenas para análises e é desativado na Vercel.
+
+Para status DASH execute `npm run dash:ready`; ele faz somente leituras e informa frescor, sessões, observações, campos financeiros faltantes e sinais do schema exposto via REST. Para gerar um walk-forward, entre como proprietário com MFA/AAL2 e use **DASH → Backtest walk-forward**; `npm run dash:backtest:report` imprime o roteiro seguro e não contorna a sessão do navegador. Não execute até confirmar custos/limites pela nota da Genial. Backtest é exploratório e não garante resultado futuro.
+
 Entre com seu e-mail/senha e o código atual de seis dígitos do autenticador. Somente em uma instalação nova, clique **Cadastrar autenticador** e adicione a conta TOTP usando a chave exibida no cadastro. Guarde a recuperação de acesso conforme o procedimento do Supabase e seu gerenciador; não existe bypass local de MFA.
 
 ## 8. Criar ativos, agentes e limites
@@ -141,7 +149,7 @@ Entre com seu e-mail/senha e o código atual de seis dígitos do autenticador. S
 6. Abra o agente e clique **Ativar análise**. O motor registra HOLD e bloqueios de execução; isso não é uma estratégia de trading homologada. Publicar outra revisão não altera automaticamente agentes já configurados.
 7. O scheduler processa agentes vencidos, preserva os dados utilizados e grava decisão, memória e auditoria atomicamente. Na instalação local, use `npm run local`; na implantação, o Supabase Cron aciona o scheduler pela Edge Function `atlas-tick`. Consulte o detalhe do agente e a auditoria.
 
-Uma falha de fonte coloca o agente em `RISK_BLOCKED`; revise o erro no banco/saúde antes de reativar a análise. O limite brapi é conservador: até 150 consultas lógicas/dia, cada uma com no máximo três tentativas, compartilhadas entre UI e scheduler. Cache: cotação 30min, histórico 12h, notícias 15min e macro 6h. Aumentar polling não remove atraso.
+Uma falha de fonte coloca o agente em `RISK_BLOCKED`; revise o erro no banco/saúde antes de reativar a análise. O limite brapi é conservador: até 40 consultas lógicas/dia, cada uma com no máximo três tentativas (até 120 chamadas HTTP), compartilhadas entre UI e scheduler; após esgotar, o processo local memoriza o bloqueio do dia e o histórico usa as barras B3 armazenadas quando houver cobertura. Cache: cotação 30min, histórico 12h, notícias 15min e macro 6h. Aumentar polling não remove atraso.
 
 Em **Mercado → Fundamentos · CVM**, informe o código CVM da companhia, o exercício e o escopo consolidado ou individual. O conector lê DFP anual e conserva rubrica, versão, moeda/escala e arquivo de origem. Não deduz código CVM pelo ticker, nem substitui contas ausentes por zero. A consulta não precisa de token CVM; exige o login privado do ATLAS e acesso HTTPS à fonte pública. São permitidas quatro novas consultas à fonte por dia; o resultado normalizado fica em cache por sete dias. O acesso de rede à CVM ainda precisa de validação no ambiente de implantação, conforme [CVM_FUNDAMENTALS.md](docs/CVM_FUNDAMENTALS.md).
 

@@ -18,8 +18,20 @@ import {
   searchAssets,
 } from "@/providers";
 
-// Reserve one logical request out of 150/day: each adapter may attempt at most 3 GETs.
-// This caps brapi at <=450 HTTP attempts/day (<=13,950 per 31 days), below 15,000/cycle.
+// Brapi can retry each logical request up to three times. Limit the shared daily bucket
+// to 40 logical requests (at most 120 HTTP attempts) to keep a 30-request safety margin.
+// Remember exhaustion within this server process so repeated fallback reads do not keep
+// incrementing the distributed rate-limit counter after the budget is already closed.
+const exhaustedProviderDays = new Set<string>();
+
+function budgetExhaustedError(): ApiError {
+  return new ApiError(
+    429,
+    "DATA_BUDGET_EXHAUSTED",
+    "Orçamento diário desta fonte atingido. Aguarde o próximo ciclo; dados antigos não serão usados para operar.",
+  );
+}
+
 export async function cached<T>(
   provider: "brapi" | "bcb" | "ibge" | "cvm",
   key: string,
@@ -46,18 +58,19 @@ export async function cached<T>(
     if (Number.isFinite(age) && age >= 0 && age < ttl)
       return found.data.payload as T;
   }
+  const providerDayKey = `provider:${provider}:${new Date(now).toISOString().slice(0, 10)}`;
+  if (provider === "brapi" && exhaustedProviderDays.has(providerDayKey))
+    throw budgetExhaustedError();
   const allowance = await db.rpc("consume_rate_limit", {
-    p_key: `provider:${provider}:${new Date(now).toISOString().slice(0, 10)}`,
-    p_limit: provider === "brapi" ? 150 : provider === "cvm" ? 4 : 200,
+    p_key: providerDayKey,
+    p_limit: provider === "brapi" ? 40 : provider === "cvm" ? 4 : 200,
     p_window_seconds: 86400,
   });
   if (allowance.error) throw allowance.error;
-  if (!allowance.data)
-    throw new ApiError(
-      429,
-      "DATA_BUDGET_EXHAUSTED",
-      "Orçamento diário desta fonte atingido. Aguarde o próximo ciclo; dados antigos não serão usados para operar.",
-    );
+  if (!allowance.data) {
+    if (provider === "brapi") exhaustedProviderDays.add(providerDayKey);
+    throw budgetExhaustedError();
+  }
   const result = await fetcher();
   const saved = await db.from("market_data_cache").upsert(
     {

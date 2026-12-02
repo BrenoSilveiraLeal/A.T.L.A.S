@@ -53,13 +53,13 @@ export function custodyShortfalls(atlas: Record<string, number>, broker: readonl
 
 /**
  * What the agent should do with real money now, from its latest autopilot decision:
- * enter only on a fresh BUY (default 20 min) with no position and not yet mirrored; leave on
+ * enter or add to a position only on a fresh BUY (default 20 min) not yet mirrored; leave on
  * any SELL while shares remain (later legs and IOC leftovers included).
  */
 export function liveIntent(latest: { id: string; side: "BUY" | "SELL"; placedAt: string } | null, held: number, mirrored: boolean, now: number, windowMs = 20 * 60000): "BUY" | "SELL" | null {
   if (!latest) return null;
   if (latest.side === "SELL") return held > 0 ? "SELL" : null;
-  return held === 0 && !mirrored && now - Date.parse(latest.placedAt) <= windowMs ? "BUY" : null;
+  return !mirrored && now >= Date.parse(latest.placedAt) && now - Date.parse(latest.placedAt) <= windowMs ? "BUY" : null;
 }
 
 /** Bridge errors raised before anything reaches the broker; everything else may have been sent. */

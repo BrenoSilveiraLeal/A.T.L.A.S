@@ -26,6 +26,12 @@ if (-not (Test-Port 8785)) {
   Start-Sleep 5
 }
 
+# Independent, loopback-only quote reader for analysis; has no order RPC or order functions.
+if (-not (Test-Port 8786) -and -not (Test-Cmd '*gateways/mt5/quotes_readonly.py*')) {
+  Start-Process "$root\.venv-mt5\Scripts\python.exe" -ArgumentList 'gateways/mt5/quotes_readonly.py' -WorkingDirectory $root -WindowStyle Hidden
+  Start-Sleep 2
+}
+
 if (-not (Test-Cmd '*scripts/run-local.mjs*')) {
   Start-Process 'C:\Program Files\nodejs\npm.cmd' -ArgumentList 'run', 'local' -WorkingDirectory $root -WindowStyle Hidden
   Start-Sleep 25
@@ -33,6 +39,11 @@ if (-not (Test-Cmd '*scripts/run-local.mjs*')) {
 
 if (-not (Test-Cmd '*scripts/run-executor.mjs*')) {
   Start-Process 'C:\Program Files\nodejs\npm.cmd' -ArgumentList 'run', 'executor' -WorkingDirectory $root -WindowStyle Hidden
+}
+
+# DASH (day trade, paper): coletor de dados do MT5, somente leitura. Importa o histórico e depois segue ao vivo.
+if (-not (Test-Cmd "*gateways/mt5/dash_collector.py*")) {
+  Start-Process "$root\.venv-mt5\Scripts\python.exe" -ArgumentList "gateways/mt5/dash_collector.py" -WorkingDirectory $root -WindowStyle Hidden
 }
 } finally {
   if ($acquired) { $mutex.ReleaseMutex() }

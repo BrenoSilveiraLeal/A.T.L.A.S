@@ -104,6 +104,14 @@ describe("DASH quantitative research", () => {
     expect(charged.slippageCost).toBe(6);
     expect(charged.netPnl).toBe(-9);
     expect(charged.netPnl).toBe(charged.grossPnl - charged.feesPaid - charged.slippageCost);
+
+    const unmarked = backtestCandidate(bars, 1, 1, 2, 1, null, session, candidate, risk);
+    expect(unmarked.eligibleSessions).toBe(0);
+    expect(unmarked.trades).toBe(0);
+    const incompleteCounts = { ...historyCounts, [dates[0]]: 60 };
+    const incomplete = backtestCandidate(bars, 1, 1, 2, 1, null, session, candidate, risk, incompleteCounts);
+    expect(incomplete.eligibleSessions).toBe(12);
+    expect(incomplete.trades).toBe(0);
   });
 
   it("requires two consecutive closes outside the opening range for the confirmation candidate", () => {

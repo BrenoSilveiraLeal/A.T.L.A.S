@@ -98,7 +98,6 @@ export function GenialBalance({ connected, compact = false }: { connected: boole
             <div><span>Gasto em compras</span><strong>{brl(genial.spent)}</strong></div>
             <div><span>Recebido de vendas</span><strong>{brl(genial.received)}</strong></div>
             <div><span>Taxas pagas</span><strong className="down">{brl(genial.fees)}</strong></div>
-            <div><span>Proventos pelo calendário até hoje</span><strong>{brl(genial.dividends ?? 0)}</strong></div>
             <div><span>Proventos confirmados no extrato</span><strong className={genial.confirmedDividends ? "up" : ""}>{brl(genial.confirmedDividends ?? 0)}</strong></div>
             {genial.upcomingDividends ? <div><span>Dividendos a receber</span><strong>{brl(genial.upcomingDividends)}</strong></div> : null}
           </>}
@@ -112,7 +111,7 @@ export function GenialBalance({ connected, compact = false }: { connected: boole
             <button disabled={busy}>{busy ? "Anotando…" : "Adicionar"}</button>
           </form>
           {message && <p className="muted" role="status">{message}</p>}
-          <p className="muted">A Genial não mostra o saldo pelo MetaTrader Swing, então o ATLAS conta: o que você depositou, menos cada compra das IAs, mais cada venda, menos as taxas. Sempre que transferir dinheiro para a Genial, anote aqui o valor.{bridge && !bridge.available ? ` Ponte com a Genial: ${bridge.reason}` : ""}</p>
+          <p className="muted">A Genial não mostra o saldo pelo MetaTrader Swing, então o ATLAS estima: depósitos registrados, menos compras e taxas, mais vendas e proventos confirmados no extrato. Confira o saldo real no app da Genial. Sempre que transferir dinheiro, anote aqui o valor.{bridge && !bridge.available ? ` Ponte com a Genial: ${bridge.reason}` : ""}</p>
         </>}
       </>}
     </section>

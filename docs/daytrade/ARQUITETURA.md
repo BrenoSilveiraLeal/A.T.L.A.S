@@ -5,7 +5,8 @@
 ## Estado implementado
 
 - A rota `/daytrade` usa a autenticação do proprietário do ATLAS. As leituras privadas exigem AAL2; gravações do proprietário verificam origem e sessão. A ingestão do coletor usa um segredo próprio, separado de `CRON_SECRET`, e identifica o proprietário no servidor.
-- `gateways/profitdll/gateway.py` é um processo Windows x64 separado, somente leitura. Inicializa Market Data, agrega negócios em candles M1 e envia snapshots HTTPS para `POST /api/daytrade/quote`. Não carrega funções de ordens ProfitDLL nem compartilha a ponte MT5 do DAWN.
+- O DASH aceita dados do MT5/Genial pelo `gateways/mt5/dash_collector.py`, em processo separado e somente leitura: usa apenas chamadas de ticks/terminal/símbolo do módulo MetaTrader5, agrega M1 e publica no BFF local. A ponte MT5 real do ATLAS e o DASH são consumidores distintos; o coletor DASH não chama `order_send` nem acessa as tabelas reais.
+- `gateways/profitdll/gateway.py` é a alternativa de feed ProfitDLL, também somente leitura. `PROFITDLL_DAYTRADE` permanece no payload e no banco como identificador legado fixo, inclusive quando a origem física é MT5/Genial.
 - A API confere símbolo ativo e verificado, expiração, origem, atraso, sequência, tick, OHLCV, turnover e alinhamento/ordem dos candles antes de persistir. Dados e eventos DASH usam tabelas `dt_*` próprias, com `owner_id`; o caminho do navegador não recebe a service role.
 - As tabelas DASH lidas pela interface têm `SELECT` explicitamente concedido a `authenticated` e RLS com política do proprietário/AAL2; isso não depende da exposição automática da Data API. `dt_market_history_sessions` é marcador interno: RLS ativo, sem leitura autenticada e acesso apenas pelo service role em rotas server-side.
 - As RPCs externas de persistência paper/cotação são os únicos pontos de entrada do service role. Wrappers usam `SECURITY DEFINER` com `search_path` vazio e nomes qualificados; execução direta dos helpers internos é revogada para `PUBLIC`, `anon`, `authenticated` e `service_role`, impedindo saltar os gates de validação.
@@ -15,6 +16,12 @@
 - Trabalhadores de notícias/calendário, risco, chefia, supervisão, execução paper, estados de ordens e snapshots de posição têm contratos explícitos em `src/core/daytrade/agents.ts`. A ausência de cobertura de notícias ou de estado de risco reconciliado bloqueia o ciclo genérico. O pipeline não envia ordens.
 - O código do scheduler central chama `/api/daytrade/cycle` na nuvem a cada minuto, autenticado com `CRON_SECRET` e timeout limitado; a falha desse ciclo é registrada sem parar o scheduler do ATLAS. Essa chamada passa a valer em produção após publicar esta versão. A ingestão ProfitDLL continua independente e somente leitura.
 - O layout e favicon de `/daytrade` são específicos do DASH; o shell e favicon geral ATLAS permanecem separados.
+
+## Coleta MT5 e migrations
+
+- `PROFITDLL_INGEST_SECRET` autentica o POST interno de quote/history para qualquer coletor; é separado de `CRON_SECRET`. `DASH_BACKFILL_DAYS` define o limite local do backfill do MT5 (padrão 30 dias de calendário). O coletor limita `tradeCount` a 2.000.000, conforme a validação da API e a coluna do banco; o total é metadado, não substitui as quantidades dos candles.
+- O coletor escreve logs com rotação em `%LOCALAPPDATA%\Atlas\dash-collector.log`, incluindo inicialização, backfill, recusas HTTP e recuperação de conexão, sem gravar credenciais.
+- Em 01/12/2026, as sete migrations DASH antes pendentes foram aplicadas individualmente ao remoto. O Supabase registrou-as com versões `20261201060419` a `20261201060523`; os arquivos locais foram renomeados para corresponder ao histórico e evitar reaplicação por `supabase db push`. `supabase/apply-dash-pending.sql` foi preservado em LF como registro do SQL aplicado; não o execute novamente. Nenhuma migration é aplicada pelo coletor.
 
 ## Fluxos
 
@@ -34,7 +41,7 @@ O modo aceito pelo schema é `SIMULATED`. `config/daytrade.json` mantém os defa
 
 O contrato configurado é WINZ26, com vencimento em 16/12/2026; deve ser atualizado antes do vencimento. O gateway requer pacote/licença/ativação oficial ProfitDLL para Windows x64 e credenciais digitadas no terminal. O arquivo local de variáveis não deve ser versionado. A Vercel hospeda o BFF e a interface, não a DLL nativa nem o coletor contínuo.
 
-As migrations DASH estao versionadas em `supabase/migrations/`. O historico remoto foi conferido em 03/11/2026 e esta sincronizado ate `20261103025606_daytrade_paper_session_boundary_gap`; a consulta remota confirmou grants e RLS atuais nas tabelas DASH. As sete migrations anteriores foram aplicadas em ordem: persistencia autoritativa do historico, configuracao de risco por proprietario, P&L de zeragem entre pregoes, kill switch transacional, substituicao integral de sessoes historicas, validacao de risco dentro do banco e tratamento de lacuna na fronteira do pregao. A zeragem na abertura do primeiro candle em `flatBy` continua na migration `20261102213431_daytrade_session_flat_open_fill`. As migrations locais posteriores estao pendentes: `20261103025607` a `20261103025611` cobrem capital/equity paper, validacao estrutural de candles, restricoes paper-only e paridade de custos/slippage; `20261103040811` fecha os RPCs internos contra chamadas diretas; `20261103041225` exige confirmacao persistida e confere os parametros de risco/custo usados em cada candle. Todas passaram pelos testes PGlite; nenhuma foi aplicada ao remoto. O banco estava sem dados de feed e paper na consulta anterior. Confira novamente o historico remoto antes da publicacao em lote.
+As migrations DASH estao versionadas em `supabase/migrations/`. O historico foi consultado no remoto em 01/12/2026: as sete migrations entao pendentes foram aplicadas individualmente e registradas como `20261201060419` a `20261201060523`; os arquivos locais correspondem a esses IDs. A zeragem na abertura do primeiro candle em `flatBy` continua na migration `20261102213431_daytrade_session_flat_open_fill`. A verificacao ao vivo as 15:54 BRT em 01/12/2026 encontrou quotes e candles `PROFITDLL_DAYTRADE` recentes: 10.729 candles M1 totais, 17 candles no dia, uma cotacao com 71 ms entre `exchange_at` e `received_at`, e 12 observacoes `NO_SETUP`. O bloqueio manual permanecia ativo e `execution_config` vazio, sem confirmacao; nao executar backtest nem liberar o paper ate o proprietario confirmar os custos/limites e decidir sobre o halt.
 
 - Cada fill paper e espelhado na tabela append-only `dt_ledger` via trigger PostgreSQL transacional, com chave unica vinculada ao fill para idempotencia e P&L bruto/liquido. Isso registra paper; nao reconcilia posicoes da corretora nem lanca dinheiro real.
 
@@ -66,3 +73,18 @@ Candles fechados recebidos depois do limite `data.staleAfterMs` continuam persis
 | Gateway ProfitDLL | `gateways/profitdll/` |
 | Schema e RPCs | `supabase/migrations/*_daytrade_*.sql` |
 | Interface DASH | `src/components/daytrade/`, `src/app/daytrade.css` |
+
+## Cotações locais somente leitura e prontidão
+
+O ATLAS local usa `gateways/mt5/quotes_readonly.py` na porta 8786 para ativos ativos do proprietário que não são cobertos pelo feed da ponte de execução. Esse processo independente liga apenas em `127.0.0.1`, exige `ATLAS_QUOTES_TOKEN`, limita a taxa e consulta a allowlist ativa pela REST do Supabase. O horário do tick é convertido pelo offset `ATLAS_MT5_SERVER_UTC_OFFSET_MINUTES`. `src/lib/prices.ts` tenta primeiro a cotação da ponte 8785 e usa o leitor somente se a ponte não responder ao ticker. A rota não está disponível na Vercel e não participa das decisões de ordem: allowlist, `bridgeReachable`, janela e demais gates reais permanecem inalterados.
+
+`npm run dash:ready` faz diagnóstico remoto somente leitura e indica frescor, sessões importadas, valores ausentes e observações/bloqueios. A introspecção REST/OpenAPI identifica recursos expostos, mas não revela constraints nem o corpo/versionamento das funções PL/pgSQL; por isso o histórico de migrations também deve ser verificado no painel/CLI. `npm run dash:backtest:report` fornece o roteiro autenticado pelo navegador e não chama o endpoint sem a sessão do proprietário. O GET do backtest permanece bloqueado enquanto faltarem custos confirmados, sessão, limites e pregões completos; o resultado é exploratório e não prova desempenho futuro.
+
+### Confirmações ainda do proprietário
+
+- Inserir custos da nota da Genial (corretagem/emolumentos) e confirmar a premissa de slippage, margem por contrato, perda por operação/dia, exposição, capital paper do DASH e horários de entrada/zeragem com MFA/AAL2.
+- Decidir se/quando libera o halt manual. Não aprovar estratégia antes de avaliar o walk-forward com custos e conduzir o período de paper.
+- Conferir na Genial as compras de EQTL3 e VIVT3 de 04 e 05/11/2026 que aparecem somente no paper.
+- Decidir eventual brapi paga, autorizar separadamente a reinstalação da tarefa ATLAS-Vigia e escolher se haverá uma fase futura de dinheiro real.
+
+Essa fase real é somente um plano de pré-requisitos: semanas de paper positivo depois de custos, backtest fora da amostra, WINZ26 incluído futuramente na ponte sob controle, stop mantido/confirmado pela corretora, reconciliação de posição e margem e autorização da Genial. Nenhum roteamento real do DASH foi implementado.

@@ -14,6 +14,8 @@
     "executor": "node scripts/run-executor.mjs",
     "test:mt5": "python -m unittest discover -s gateways/mt5 -p test_*.py",
     "test:profitdll": "python -m unittest discover -s gateways/profitdll -p test_*.py",
+    "dash:ready": "node scripts/dash-readiness.mjs",
+    "dash:backtest:report": "node scripts/dash-backtest-report.mjs",
     "lint": "eslint .",
     "typecheck": "next typegen && tsc --noEmit",
     "test": "vitest run",

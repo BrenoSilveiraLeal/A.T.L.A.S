@@ -1,0 +1,2 @@
+# Migrations substituem texto dentro de funcoes; CRLF quebra essas trocas e os testes PGlite.
+*.sql text eol=lf

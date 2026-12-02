@@ -37,7 +37,7 @@ import type { Meeting } from "./office-3d";
 import type { HistoricalBar } from "@/providers/types";
 
 type Row = Record<string, unknown>;
-type Live = { genial: { deposited: number; free: number }; agents: { id: string; realBudget: number }[]; positions: Row[]; orders: Row[]; fills: Row[] };
+type Live = { genial: { deposited: number; free: number; confirmedDividends: number }; agents: { id: string; realBudget: number }[]; positions: Row[]; orders: Row[]; fills: Row[] };
 type Floor = { paper: Record<string, Row[]> | null; decisions: Row[]; health: Record<string, CompanyHealth> | null; live: Live | null; error: string; loading: boolean };
 const text = (v: unknown) => (v == null ? "—" : String(v));
 const ago = (v: unknown) => {
@@ -313,7 +313,7 @@ export function AgentFloor({ connected, revision, tv = false, mode }: { connecte
   // stay on the newest headline about a team stock, which could be two days old).
   const fresh = items.slice(0, 8);
   const top = fresh.length ? fresh[tvTick % fresh.length] : null;
-  const totalPnl = office.reduce((sum, a) => sum + (a.pnl ?? 0), 0);
+  const totalPnl = office.reduce((sum, a) => sum + (a.pnl ?? 0), 0) + (floor.live?.genial.confirmedDividends ?? 0);
   const chosen = office.find((a) => a.id === selected || a.name === selected) ?? null;
   const band = items.slice(0, 14);
   return (
@@ -326,7 +326,7 @@ export function AgentFloor({ connected, revision, tv = false, mode }: { connecte
         <div className="office-stage three">
           <Office3D agents={office} assistantTip={tip} boss={floor.live ? { deposited: floor.live.genial.deposited, free: floor.live.genial.free } : null} tvHeadline={top ? { title: top.title, source: top.source } : null} selected={selected || null} meeting={meeting} buildingLink={view !== "tv"}
             onSelect={(id) => setSelected((current) => (current === id ? "" : id))}
-            tvLines={[["Resultado real", `${totalPnl >= 0 ? "+" : "−"}${formatBrl(Math.abs(totalPnl).toFixed(2))}`, totalPnl >= 0 ? "#3dffa8" : "#ff5d7d"],
+            tvLines={[["Resultado estimado", `${totalPnl >= 0 ? "+" : "−"}${formatBrl(Math.abs(totalPnl).toFixed(2))}`, totalPnl >= 0 ? "#3dffa8" : "#ff5d7d"],
               ["CDI no período", cdiPct === null || !account ? "—" : `+${formatBrl(((Number(account.initial_cash) * cdiPct) / 100).toFixed(2))}`, "#ffc65c"],
               ["Bolsa", session.status === "OPEN" ? "Aberta" : "Fechada", session.status === "OPEN" ? "#3dffa8" : "#a9c0d6"]]} />
           <OfficeLegend />

@@ -82,13 +82,27 @@ it.each(["2026-09-14T14:59:00Z", "2026-09-14T15:01:00Z", "invalid"])(
 );
 
 it("does not fetch or save once the distributed provider allowance is exhausted", async () => {
+  vi.setSystemTime(new Date("2026-09-15T15:00:00Z"));
   mocks.rpc.mockResolvedValue({ data: false, error: null });
   const fetcher = vi.fn();
   await expect(cached(...options, fetcher)).rejects.toMatchObject({
     code: "DATA_BUDGET_EXHAUSTED",
   });
+  await expect(cached(...options, fetcher)).rejects.toMatchObject({
+    code: "DATA_BUDGET_EXHAUSTED",
+  });
+  expect(mocks.rpc).toHaveBeenCalledTimes(1);
   expect(fetcher).not.toHaveBeenCalled();
   expect(mocks.upsert).not.toHaveBeenCalled();
+});
+
+it("reserves only 40 logical brapi requests to leave room for adapter retries", async () => {
+  await cached(...options, async () => ({ ok: true }));
+  expect(mocks.rpc).toHaveBeenCalledWith("consume_rate_limit", {
+    p_key: "provider:brapi:2026-09-14",
+    p_limit: 40,
+    p_window_seconds: 86400,
+  });
 });
 
 it("does not persist a failed provider request", async () => {

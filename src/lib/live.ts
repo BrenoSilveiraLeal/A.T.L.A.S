@@ -138,7 +138,7 @@ export async function runLive(now = new Date()) {
       .order("created_at", { ascending: false }).limit(200),
   ]);
   if (agents.error || proposals.error || !(agents.data ?? []).length) return { status: "IDLE" as const, events };
-  const paperOrders = await db.from("paper_orders").select("id,proposal_id,agent_id,side,limit_price,placed_at").eq("owner_id", owner)
+  const paperOrders = await db.from("paper_orders").select("id,proposal_id,agent_id,side,status,limit_price,placed_at").eq("owner_id", owner)
     .in("proposal_id", (proposals.data ?? []).map((p) => p.id));
   const assets = await db.from("assets").select("id,ticker").eq("owner_id", owner);
   const mirrored = await db.from("live_orders").select("paper_order_id").eq("owner_id", owner).not("paper_order_id", "is", null)
@@ -157,7 +157,7 @@ export async function runLive(now = new Date()) {
     const ticker = assets.data?.find((a) => a.id === agent.asset_id)?.ticker;
     // The agent's latest autopilot intent decides: enter on a fresh BUY, leave on any SELL.
     const latest = (paperOrders.data ?? []).filter((o) => o.agent_id === agent.id).sort((a, b) => String(b.placed_at).localeCompare(String(a.placed_at)))[0];
-    if (!ticker || !latest) continue;
+    if (!ticker || !latest || !["OPEN", "FILLED"].includes(latest.status)) continue;
     const proposal = proposals.data?.find((p) => p.id === latest.proposal_id);
     const mine = (positions.data ?? []).filter((p) => p.agent_id === agent.id && p.ticker === ticker);
     const qty = mine.reduce((s, p) => s + Number(p.quantity), 0);
@@ -169,12 +169,12 @@ export async function runLive(now = new Date()) {
         if (problem) { events.push(`${agent.name}: ${problem}`); continue; }
         // The boss's pot: deposits + realized results − cost of all shares held − buy orders in flight.
         const plan = await db.from("capital_plans").select("ceiling").eq("owner_id", owner).maybeSingle();
-        const dividends = await db.from("live_dividends").select("net").eq("owner_id", owner)
-          .lte("payment_date", saoPauloClock(now).date);
+        const dividends = await db.from("live_dividends").select("received_net").eq("owner_id", owner)
+          .not("received_on", "is", null).lte("received_on", saoPauloClock(now).date);
         if (plan.error || dividends.error || positions.error || stillActive.error) throw new Error("LIVE_DATABASE_UNAVAILABLE");
         const deposited = Number(plan.data?.ceiling ?? 0);
         const pool = deposited + (positions.data ?? []).reduce((s, p) => s + Number(p.realized_pnl) - Number(p.cost), 0)
-          + (dividends.data ?? []).reduce((s, d) => s + Number(d.net), 0)
+          + (dividends.data ?? []).reduce((s, d) => s + Number(d.received_net), 0)
           - (stillActive.data ?? []).filter((o) => o.side === "BUY").reduce((s, o) => s + Number(o.reserved_cash), 0);
         const room = await bossRelease(db, owner, agent.id, pool, { [ticker]: Number(quote.ask) }, "live");
         const size = sizeLiveBuy(room, Number(settings.data!.max_order), quote.ask!);

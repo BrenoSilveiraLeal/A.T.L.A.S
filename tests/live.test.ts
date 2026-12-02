@@ -42,10 +42,12 @@ describe("real-money decisions", () => {
   const now = Date.parse("2026-10-26T14:00:00Z");
   const buy = { id: "p1", side: "BUY" as const, placedAt: "2026-10-26T13:50:00Z" };
 
-  it("enters only on a fresh, unmirrored buy with no shares, and leaves on any sell", () => {
+  it("enters or accumulates only on a fresh, unmirrored buy, and leaves on any sell", () => {
     expect(liveIntent(buy, 0, false, now)).toBe("BUY");
     expect(liveIntent(buy, 0, true, now)).toBeNull();
-    expect(liveIntent(buy, 5, false, now)).toBeNull();
+    expect(liveIntent(buy, 5, false, now)).toBe("BUY");
+    expect(liveIntent(buy, 5, true, now)).toBeNull();
+    expect(liveIntent({ ...buy, placedAt: "2026-10-26T14:01:00Z" }, 5, false, now)).toBeNull();
     expect(liveIntent({ ...buy, placedAt: "2026-10-26T13:00:00Z" }, 0, false, now)).toBeNull();
     expect(liveIntent({ ...buy, side: "SELL" }, 37, true, now)).toBe("SELL");
     expect(liveIntent({ ...buy, side: "SELL" }, 0, false, now)).toBeNull();

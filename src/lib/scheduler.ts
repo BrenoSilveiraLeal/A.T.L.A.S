@@ -41,6 +41,24 @@ async function runDashCycle() {
   }
 }
 
+/**
+ * 30/11/2026: a month passed without purchases and nothing recorded why each agent held. On the owner's
+ * computer every autopilot outcome (with its reason) is appended to %LOCALAPPDATA%\Atlas\autopilot.log.
+ */
+async function logAutopilot(ticker: string, paper: unknown) {
+  if (process.env.VERCEL || process.env.VITEST || process.env.NODE_ENV === "test" || !process.env.LOCALAPPDATA) return;
+  try {
+    const { appendFile, mkdir } = await import("node:fs/promises");
+    const { join } = await import("node:path");
+    const dir = join(process.env.LOCALAPPDATA, "Atlas");
+    await mkdir(dir, { recursive: true });
+    const p = paper as { status?: string; reason?: string; error?: string };
+    await appendFile(join(dir, "autopilot.log"), JSON.stringify({
+      at: new Date().toISOString(), ticker, status: p.status, reason: (p.reason ?? p.error ?? "").slice(0, 300),
+    }) + "\n");
+  } catch { /* logging must never affect trading */ }
+}
+
 const jobSchema = z.object({
   job_id: z.uuid(),
   agent_id: z.uuid(),
@@ -203,6 +221,7 @@ export async function runScheduler() {
           console.error(JSON.stringify({ component: "autopilot", ticker: asset.data.ticker, error: reason }));
           paper = { status: "FAILED", error: reason };
         }
+        await logAutopilot(asset.data.ticker, paper);
         return {
           jobId: job.job_id,
           decisionId: commit.data,

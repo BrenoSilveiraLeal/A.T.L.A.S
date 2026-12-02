@@ -85,10 +85,11 @@ export function Scoreboard({ initial, free, pnl, cdiPct, marketOpen, marketNote,
         <small>{initial !== null ? `de ${formatBrl(initial.toFixed(2))} depositados · com o Chefe` : ""}</small>
       </div>
       <div className={`score-main ${state}`}>
-        <span className="score-kicker">Resultado real na Genial</span>
-        <strong className="score-verdict">{state === "gain" ? "Ganhando dinheiro" : state === "loss" ? "Perdendo dinheiro" : "Empatada"}</strong>
+        <span className="score-kicker">Resultado estimado da carteira</span>
+        <strong className="score-verdict">{state === "gain" ? "Acima do valor aportado" : state === "loss" ? "Abaixo do valor aportado" : "No valor aportado"}</strong>
         <span className="score-value">{money(pnl)}</span>
-        <small>{initial !== null ? `Você depositou ${formatBrl(initial.toFixed(2))} · agora vale ${formatBrl((initial + pnl).toFixed(2))}` : "Crie a carteira virtual em Simulação."}</small>
+        <small>{initial !== null ? `Você depositou ${formatBrl(initial.toFixed(2))} · valor estimado agora ${formatBrl((initial + pnl).toFixed(2))}` : "Crie a carteira virtual em Simulação."}</small>
+        <small>Inclui a variação das ações ainda na carteira, ganhos de vendas e proventos confirmados. A variação das ações pode subir ou cair até a venda.</small>
       </div>
       <div className="score-side">
         <span className="score-kicker">E se o dinheiro ficasse parado no CDI?</span>

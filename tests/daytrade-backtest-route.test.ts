@@ -74,4 +74,18 @@ describe("DASH walk-forward history limit", () => {
     expect(await response.json()).toEqual({ status: "COSTS_NOT_CONFIGURED", researchOnly: true });
     expect(mocks.queriedTables).toEqual(Array(21).fill("dt_market_bars"));
   });
+
+  it("does not start walk-forward when loss and exposure limits are missing", async () => {
+    mocks.overflow = false;
+    mocks.loadDashConfiguration.mockResolvedValue({ config: {
+      instruments: [{ id: "WIN", enabled: true, symbol: "WINZ26", verified: true, pointValue: 0.2, tickSize: 5, marginPerContract: 1000 }],
+      costs: { verified: true, brokeragePerContract: 1, exchangeFeesPerContract: 1, slippageTicks: 1 },
+      session: { open: "09:00", lastEntry: "17:45", flatBy: "18:20", verified: true },
+      risk: { maxLossPerTrade: null, maxLossPerDay: null, maxTradesPerDay: 3, maxOpenPositions: 1, maxContracts: 1, maxExposure: null },
+    } });
+    const response = await getBacktest();
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ status: "RISK_NOT_CONFIGURED", researchOnly: true });
+    expect(mocks.queriedTables).toEqual(Array(21).fill("dt_market_bars"));
+  });
 });
