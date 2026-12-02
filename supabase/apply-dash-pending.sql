@@ -375,4 +375,3 @@ revoke all on function public.dt_apply_paper_bar(jsonb) from public, anon, authe
 grant execute on function public.dt_apply_paper_bar(jsonb) to service_role;
 
 commit;
-
