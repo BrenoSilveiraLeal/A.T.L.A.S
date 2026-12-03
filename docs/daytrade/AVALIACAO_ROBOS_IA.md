@@ -30,6 +30,25 @@ Contexto de risco: a [FGV documentou perdas brutas agregadas de R$ 9,9 bilhões 
 
 O usuário enviou seis posts: [1](https://www.instagram.com/p/DgZ7ysKscSV/), [2](https://www.instagram.com/p/De8cZgQsZF7/), [3](https://www.instagram.com/p/DgMOlQcsmVp/), [4](https://www.instagram.com/p/DfDUJQcgooG/), [5](https://www.instagram.com/p/DgbhXS_sClh/) e [6](https://www.instagram.com/p/DgZuoC6M0k1/). A ferramenta de pesquisa retornou erro nos seis; a busca pelos identificadores não encontrou cópias indexadas. O navegador compartilhado informou `The browser access host is unavailable` em duas verificações, sem navegador listado. Uma requisição HTTP local também não conseguiu conectar. **Nenhum post, legenda ou perfil foi visualizado**; portanto ainda não há correspondência comprovada entre esses links e os vendedores da tabela anterior. Não atribuir preços, depoimentos ou histórico de um produto homônimo aos posts.
 
+## Terceira rodada: contas identificadas (03/12/2026)
+
+Os seis links abriram só até a tela de login: **legendas e vídeos não foram vistos**. Vieram apenas o nome da conta, o
+texto alternativo da imagem e alguns comentários. Esta seção atualiza a segunda rodada.
+
+| Post | Conta | O que se achou |
+|---|---|---|
+| 1 | `tiagododollar` (Tiago Souza) | [Dollar Academy](https://tiagodolar.com/): curso presencial "Operador PRAX"; declara ser só educacional. [Outra página](https://tiagodolar.online/) lista um "Indicador da PTAX" de R$ 997/ano como prêmio de roleta. Provável origem do "sistema PTAX" (inferência). As duas páginas exibem CNPJs diferentes. |
+| 2 | `vittreoinvestiing` (alt: "Fabio Borges Investing") | Nada atribuível encontrado. |
+| 3 | `ea.midas` | [midasrobo.com](https://midasrobo.com/): EA para XAUUSD no MT5; 247/mês ou 349 vitalício promocional (647 cheio; moeda não escrita nos planos); recomenda US$ 100 em conta cent ou US$ 1.000+ em conta padrão; VPS de US$ 5 a 15/mês; aumenta posição "em zonas técnicas", diz não ser martingale clássico e ter stop; garantia de 7 dias; sem CNPJ, histórico auditado ou números de desempenho. |
+| 4 | `investidorbot` (IBOT) | [InvestidorBot](https://www.investidorbot.com/). A busca indexou "Robô Adam" (mini dólar) a R$ 597 e "Gênesis Forex" a R$ 799,90; a página do Gênesis retornou 404, então os preços podem estar desatualizados. |
+| 5 | `jucaxx__` (alt: "João Oliveira, Day Trade com I.A") | Um comentário de terceiro pergunta se "Kairos" é corretora ou plataforma. Vínculo não confirmado. |
+| 6 | `oygorfx` (alt: "YGOR") | Nada atribuível encontrado. |
+
+AutoTraderFX Elite ([site](https://autotradertechnology.com/)): robô forex MT5, 15 dias grátis, sem preço, CNPJ ou
+resultado auditado. "Profit Trader IA" e a oferta de R$ 9 não foram identificados. A CVM publica
+[alertas contra captação de brasileiros por corretoras estrangeiras](https://www.gov.br/cvm/pt-br/assuntos/noticias/2026/area-tecnica-da-cvm-alerta-para-atuacao-irregular-do-trading-point-group).
+A hipótese de momentum "Noise Area" foi testada no WIN e reprovada ([terceira rodada](PESQUISA_ORB_WIN.md)).
+
 ## Projetos abertos e o que aproveitar
 
 | Projeto | Uso realista no ATLAS | Limite |

@@ -421,7 +421,9 @@ export const positionsWorker: DeskWorker<DeskContracts["positions"]["in"], DeskC
 
 /**
  * The supervisor can observe health and request a pause, but it cannot approve or send orders.
- * Explicit worker errors and an open session without a fresh live feed trigger the kill switch.
+ * Explicit worker errors trigger the kill switch. A missing live feed during an open session also
+ * does in LIVE mode; in SIMULATED mode it only blocks the round, because entries already require a
+ * fresh quote and a latched switch left the simulation dead after every startup (03/12/2026).
  * Configuration BLOCKED states are reported for review because they are expected during setup.
  */
 export const supervisorWorker: DeskWorker<Heartbeat[], DeskContracts["supervisor"]["out"]> = {
@@ -429,15 +431,16 @@ export const supervisorWorker: DeskWorker<Heartbeat[], DeskContracts["supervisor
   step: (heartbeats, context) => {
     if (!Array.isArray(heartbeats)) return { state: "IDLE", output: null, reason: "Nenhum heartbeat recebido para supervisão." };
     const findings: string[] = [];
-    const failures = heartbeats.filter((heartbeat) => heartbeat.state === "ERROR");
+    const failures = heartbeats.filter((heartbeat) => heartbeat.state === "ERROR" && heartbeat.desk !== "supervisor");
     for (const heartbeat of failures) findings.push(`${heartbeat.desk}: ${heartbeat.detail || "erro reportado pelo setor"}`);
-    for (const heartbeat of heartbeats.filter((item) => item.state === "BLOCKED")) {
-      findings.push(`${heartbeat.desk} bloqueado: ${heartbeat.detail || "requer revisão"}`);
-    }
     const feedUnavailable = context.status.market === "OPEN" && context.status.data !== "REAL";
     if (feedUnavailable) findings.push("Mercado confirmado aberto sem cotação ProfitDLL fresca; novas entradas devem permanecer bloqueadas.");
+    // Its own previous round is not a finding: quoting it back repeated the text on every cycle.
+    for (const heartbeat of heartbeats.filter((item) => item.state === "BLOCKED" && item.desk !== "supervisor")) {
+      findings.push(`${heartbeat.desk} bloqueado: ${heartbeat.detail || "requer revisão"}`);
+    }
     if (context.limits === null) findings.push("Limites de risco incompletos; operação permanece bloqueada.");
-    const pause = failures.length > 0 || feedUnavailable;
+    const pause = failures.length > 0 || (feedUnavailable && context.status.mode === "LIVE");
     return {
       state: findings.length ? "BLOCKED" : "WORKING",
       output: { pause, findings },

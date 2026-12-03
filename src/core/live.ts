@@ -74,6 +74,41 @@ const NOT_SENT = new Set(["EXECUTION_DISABLED", "GATEWAY_HALTED", "ORDER_IDENTIT
 export const TRADING_SWITCH_OFF = "TERMINAL_TRADING_DISABLED";
 export const sendOutcome = (code: string): "REJECTED" | "UNKNOWN" => (NOT_SENT.has(code) ? "REJECTED" : "UNKNOWN");
 
+/** The bridge refuses the symbol: missing from its approved list, or the terminal data does not match it. */
+export const INSTRUMENT_BLOCKED: ReadonlySet<string> = new Set(["UNAPPROVED_INSTRUMENT", "INSTRUMENT_NOT_VERIFIED_B3_CASH_EQUITY"]);
+
+/**
+ * Symbols a real order needs that the bridge refuses (03/12/2026: only 5 symbols were approved and a
+ * VALE3 purchase was lost). The "F" symbol carries orders of 1–99 shares and can also quote them
+ * (liveQuote), so a missing standard symbol alone does not block those orders. `probe` resolves to
+ * the bridge's error code, or null; other failures are not a gap.
+ */
+export async function instrumentGaps(tickers: readonly string[], probe: (symbol: string) => Promise<string | null>) {
+  const gaps: string[] = [];
+  const blocked = async (symbol: string) => INSTRUMENT_BLOCKED.has((await probe(symbol)) ?? "");
+  for (const ticker of tickers) {
+    if (!(await blocked(`${ticker}F`))) continue;
+    if (await blocked(ticker)) gaps.push(ticker);
+    gaps.push(`${ticker}F`);
+  }
+  return gaps;
+}
+
+/** The standard symbol's quote or, when the bridge refuses it, the fractional book's. */
+export async function liveQuote<T>(ticker: string, quote: (symbol: string) => Promise<T>, refused: (error: unknown) => boolean) {
+  try { return await quote(ticker); } catch (error) {
+    if (!refused(error)) throw error;
+    return quote(`${ticker}F`);
+  }
+}
+
+/** Stocks where the simulation holds a different quantity than the real account. */
+export function bookDivergence(paper: Record<string, number>, real: Record<string, number>) {
+  return [...new Set([...Object.keys(paper), ...Object.keys(real)])].sort()
+    .map((ticker) => ({ ticker, paper: paper[ticker] ?? 0, real: real[ticker] ?? 0 }))
+    .filter((d) => d.paper !== d.real);
+}
+
 /**
  * "Never sell at a loss": the lowest sell price per share that gives back everything paid
  * (cost already includes the buy fees) after the sell's brokerage and B3 fees, plus a margin.

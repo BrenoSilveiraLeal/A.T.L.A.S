@@ -74,3 +74,26 @@ describe("DASH desks' contracts", () => {
     expect(strategyWorker.step({ ...input, expiresOn: "2026-12-16" }, context).output).toEqual([]);
   });
 });
+
+describe("DASH supervisor rounds", () => {
+  const beat = (desk: "feed" | "news" | "supervisor", state: "BLOCKED" | "ERROR", detail: string) => ({ desk, state, detail, at: "2026-12-03T12:00:00Z" });
+  const stale: DashStatus = { ...open, data: "NONE" };
+  const round = (beats: ReturnType<typeof beat>[], status: DashStatus) => WORKERS.supervisor.step(beats, { status, now: "2026-12-03T12:00:00Z", limits });
+
+  it("never quotes its own previous round back", () => {
+    const result = round([beat("supervisor", "BLOCKED", "news bloqueado: Copom"), beat("news", "BLOCKED", "Copom")], open);
+    expect(result.reason).toBe("news bloqueado: Copom");
+    expect(result.output?.pause).toBe(false);
+  });
+
+  it("latches the kill switch on a worker error, with that cause first", () => {
+    const result = round([beat("news", "BLOCKED", "Copom"), beat("feed", "ERROR", "falhou")], open);
+    expect(result.output?.pause).toBe(true);
+    expect(result.reason.startsWith("feed: falhou")).toBe(true);
+  });
+
+  it("blocks without latching when the simulated feed is missing, and still latches in live mode", () => {
+    expect(round([], stale)).toMatchObject({ state: "BLOCKED", output: { pause: false } });
+    expect(round([], { ...stale, mode: "LIVE" }).output?.pause).toBe(true);
+  });
+});

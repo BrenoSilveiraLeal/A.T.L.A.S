@@ -4,7 +4,7 @@ import { GatewayError, HttpExecutionGateway } from "@/providers/execution-gatewa
 import { bossRelease } from "./boss";
 import { b3Session, saoPauloClock } from "@/core/b3-calendar";
 import { mergeFractionalPositions } from "@/core/lots";
-import { custodyShortfalls, liveIntent, minimumSellPrice, quoteProblem, sendOutcome, sizeLiveBuy, sizeLiveSell, TRADING_SWITCH_OFF } from "@/core/live";
+import { bookDivergence, custodyShortfalls, INSTRUMENT_BLOCKED, instrumentGaps, liveQuote, liveIntent, minimumSellPrice, quoteProblem, sendOutcome, sizeLiveBuy, sizeLiveSell, TRADING_SWITCH_OFF } from "@/core/live";
 import { adminClient } from "./supabase";
 import { required } from "./env";
 import { notify } from "./notify";
@@ -27,6 +27,12 @@ async function alertOnce(_db: SupabaseClient, kind: string, text: string, window
 /** The bridge must be unreachable this long, across checks, before the owner is told. */
 export const BRIDGE_DOWN_ALERT_MS = 4 * 60_000;
 let bridgeDownSince: number | null = null;
+/** Day of the last complete check of the bridge's approved symbols (once a day is enough). */
+let coverageCheckedOn: string | null = null;
+
+const blockedNotice = (symbols: string) => notify({ level: "error", title: "Dinheiro real: a ponte com a Genial está bloqueando ações do time",
+  lines: [`Sem aprovação na ponte: ${symbols}.`, "Essas ações não podem ser compradas nem vendidas pelo ATLAS até entrarem no arquivo de papéis aprovados (ATLAS_MT5_INSTRUMENTS_FILE) e a ponte ser reiniciada."],
+  dedupeKey: `live:blocked:${symbols}`.slice(0, 180), windowSeconds: 86400 });
 
 type Row = Record<string, unknown> & { id: string };
 const ok = <T>(r: { data: T | null; error: { message: string } | null }) => { if (r.error) throw new Error(r.error.message.match(/ATLAS_[A-Z_]+/)?.[0] ?? "LIVE_DATABASE_UNAVAILABLE"); return r.data as T; };
@@ -130,6 +136,22 @@ export async function runLive(now = new Date()) {
   // 4) New orders.
   if (!enabled || !health.healthy || health.reason) return { status: health.healthy ? "MONITORING" as const : "GATEWAY_UNHEALTHY" as const, events };
   if (b3Session(now).status !== "OPEN") return { status: "MARKET_CLOSED" as const, events };
+  // A symbol the bridge refuses would only show up when a purchase is lost: check the whole team daily.
+  const day = saoPauloClock(now).date;
+  if (coverageCheckedOn !== day) {
+    try {
+      const [team, listed] = await Promise.all([
+        db.from("agents").select("status,asset_id").eq("owner_id", owner).gt("real_budget", 0),
+        db.from("assets").select("id,ticker").eq("owner_id", owner),
+      ]);
+      if (team.error || listed.error) throw new Error("LIVE_DATABASE_UNAVAILABLE");
+      const tickers = [...new Set(team.data.filter((a) => !["DEAD", "FIRED"].includes(a.status))
+        .map((a) => listed.data.find((x) => x.id === a.asset_id)?.ticker).filter((t): t is string => !!t))].sort();
+      const gaps = await instrumentGaps(tickers, (symbol) => gateway.getQuote(symbol).then(() => null, (e) => e instanceof GatewayError ? e.code : null));
+      if (gaps.length) { await blockedNotice(gaps.join(", ")); events.push(`bloqueados na ponte: ${gaps.join(", ")}`); }
+      coverageCheckedOn = day;
+    } catch (error) { events.push(`cobertura: ${error instanceof Error ? error.message : "erro"}`); }
+  }
   const busy = new Set((stillActive.data ?? []).map((o) => o.agent_id));
   const [agents, proposals] = await Promise.all([
     db.from("agents").select("id,name,status,autopilot,real_budget,asset_id").eq("owner_id", owner).gt("real_budget", 0),
@@ -162,7 +184,8 @@ export async function runLive(now = new Date()) {
     const mine = (positions.data ?? []).filter((p) => p.agent_id === agent.id && p.ticker === ticker);
     const qty = mine.reduce((s, p) => s + Number(p.quantity), 0);
     try {
-      const quote = await gateway.getQuote(ticker);
+      const quote = await liveQuote(ticker, (symbol) => gateway.getQuote(symbol),
+        (e) => e instanceof GatewayError && INSTRUMENT_BLOCKED.has(e.code));
       const intent = liveIntent({ id: latest.id, side: latest.side as "BUY" | "SELL", placedAt: String(latest.placed_at) }, qty, done.has(latest.id), now.getTime());
       if (intent === "BUY") {
         const problem = quoteProblem(quote, String(latest.limit_price), now.getTime());
@@ -194,7 +217,33 @@ export async function runLive(now = new Date()) {
         if (Number(size.limit) < Number(floor)) { events.push(`${agent.name}: segurando; venda só a partir de R$ ${floor}`); continue; }
         await send(agent.id, "SELL", size.quantity, size.limit, `${agent.name}: ${proposal?.reasoning_summary ?? "sinal de venda do piloto"}`, done.has(latest.id) ? null : latest.id);
       }
-    } catch (error) { events.push(`${agent.name}: ${error instanceof Error ? error.message : "erro"}`); }
+    } catch (error) {
+      if (error instanceof GatewayError && INSTRUMENT_BLOCKED.has(error.code)) await blockedNotice(ticker);
+      events.push(`${agent.name}: ${error instanceof Error ? error.message : "erro"}`);
+    }
+  }
+  // The simulation decides with its own cash: shares it holds that Genial never bought lock real money.
+  if (!(stillActive.data ?? []).length) {
+    try {
+      const [book, openPaper] = await Promise.all([
+        db.from("paper_positions").select("asset_id,quantity").eq("owner_id", owner).gt("quantity", 0),
+        db.from("paper_orders").select("id").eq("owner_id", owner).eq("status", "OPEN").limit(1),
+      ]);
+      if (book.error || openPaper.error || positions.error) throw new Error("LIVE_DATABASE_UNAVAILABLE");
+      const simulated: Record<string, number> = {};
+      for (const p of book.data) {
+        const t = assets.data?.find((a) => a.id === p.asset_id)?.ticker;
+        if (t) simulated[t] = (simulated[t] ?? 0) + Number(p.quantity);
+      }
+      const apart = openPaper.data.length ? [] : bookDivergence(simulated, held);
+      if (apart.length) {
+        const text = apart.map((d) => `${d.ticker}: simulação ${d.paper}, Genial ${d.real}`).join("; ");
+        await notify({ level: "warning", title: "A simulação e o dinheiro real estão diferentes", lines: [text,
+          "O ATLAS decide as compras com o caixa da simulação, então a diferença pode deixar dinheiro real parado. Peça a ressincronização com a conta real."],
+          dedupeKey: "live:book-divergence", windowSeconds: 86400 });
+        events.push(`diferença simulação/real: ${text}`);
+      }
+    } catch (error) { events.push(`comparação: ${error instanceof Error ? error.message : "erro"}`); }
   }
   return { status: "CHECKED" as const, events };
 
@@ -216,6 +265,9 @@ export async function runLive(now = new Date()) {
           lines: [`O MetaTrader recusou a ${side === "BUY" ? "compra" : "venda"} de ${quantity} ${order.symbol} porque a negociação automática está desligada. Nada chegou à Genial.`,
             "No MetaTrader, clique no botão \"Algo Trading\" na barra de cima até ele ficar verde (Ferramentas → Opções → Expert Advisors → Permitir negociação algorítmica).",
             "A IA tenta de novo na próxima análise."], dedupeKey: "algo-trading-off", windowSeconds: 3600 });
+      } else if (INSTRUMENT_BLOCKED.has(code)) {
+        ok(await db.rpc("live_mark_order", { p_owner_id: owner, p_order_id: order.id, p_status: "REJECTED", p_broker_order_id: null, p_broker_filled: null, p_error: code }));
+        await blockedNotice(order.symbol);
       } else if (sendOutcome(code) === "REJECTED") {
         ok(await db.rpc("live_mark_order", { p_owner_id: owner, p_order_id: order.id, p_status: "REJECTED", p_broker_order_id: null, p_broker_filled: null, p_error: code }));
         // A refused purchase (often money missing at Genial) pauses only this agent for the day.

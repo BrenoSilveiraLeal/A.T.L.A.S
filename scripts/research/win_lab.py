@@ -59,9 +59,9 @@ def same_bar_stop(side, stop, bar):
     return (bar[3] <= stop) if side > 0 else (bar[2] >= stop)
 
 
-def strat_a(bars):
+def strat_a(bars, minutes=1):
     rng = [b for b in bars if 540 <= b[0] < 555]
-    if len(rng) < 12:
+    if len(rng) < math.ceil(12 / minutes):
         return []
     hi, lo = max(b[2] for b in rng), min(b[3] for b in rng)
     out, i = [], 0
@@ -122,17 +122,18 @@ def strat_b(bars):
     return out
 
 
-def strat_c(bars):
+def strat_c(bars, minutes=1):
+    mark = 630 if minutes == 1 else 630 - minutes  # M1 mantém a definição original
     rng = [b for b in bars if 540 <= b[0] < 600]
-    cut = [b for b in bars if b[0] == 630]
-    if len(rng) < 50 or not cut:
+    cut = [b for b in bars if b[0] == mark]
+    if len(rng) < math.ceil(50 / minutes) or not cut:
         return []
     hi, lo = max(b[2] for b in rng), min(b[3] for b in rng)
     c = cut[0][4]
     if lo <= c <= hi:
         return []
     side = 1 if c > hi else -1
-    after = [b for b in bars if b[0] > 630]
+    after = [b for b in bars if b[0] > mark]
     if not after:
         return []
     entry = after[0][1] + side * SLIP

@@ -371,7 +371,7 @@ def live(symbol: str, expires_on: str | None, base: str, secret: str) -> None:
         # API reject it as QUOTE_STALE. For small same-minute future skew, stamp exchangeAt at this
         # local receive time; never send timestamps ahead of the local clock.
         received_utc_ms = int(time.time() * 1000)
-        decision = quote_clock_decision(received_utc_ms, exchange_utc, max_quote_age_ms, 2500)
+        decision = quote_clock_decision(received_utc_ms, exchange_utc, max_quote_age_ms, 5000)
         metrics.observe_skew(decision["skew_ms"])
         if not decision["send"]:
             metrics.skipped[decision["reason"]] += 1

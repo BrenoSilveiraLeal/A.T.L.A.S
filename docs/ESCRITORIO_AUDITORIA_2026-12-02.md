@@ -37,3 +37,33 @@ Antes de alterar o limiar de compra ou começar a vender por valorização, medi
 ## Implantação
 
 O código e a migration foram preparados e testados localmente. A migration `20261202190558_confirmed_live_dividend_cash.sql` foi aplicada ao projeto hospedado e verificada por consulta somente leitura. As alterações de código dependem da próxima execução com os arquivos atualizados. Nenhuma ordem foi enviada à Genial nesta auditoria.
+
+## Segunda verificação — 03/12/2026 (somente leitura)
+
+Corrige a conclusão acima de que o caixa parado vinha das regras: há falhas de configuração.
+
+1. **Ponte com a Genial:** o arquivo de papéis aprovados (modificado em 30/11) tem 5 códigos: `EQTL3F`, `CYRE3F`,
+   `PSSA3F`, `VALE3`, `PETR4`. A cotação usa o código padrão e a compra de 1 a 99 ações usa o `F`; nenhuma das 16
+   ações do time tem os dois. Em 02/12 às 17:23 uma compra de VALE3 foi recusada com `UNAPPROVED_INSTRUMENT`.
+   As três posições reais também não têm o código padrão, então uma venda não passaria da cotação.
+   Proposta com 31 códigos em `.supabase/mt5-instruments.proposto.json`, conferida no terminal e ensaiada na ponte
+   com execução desligada (31/31 cotações). `VIVT3` padrão vem sem ISIN no terminal e fica de fora. **Não aplicada.**
+2. **ATLAS desligado:** a tarefa `ATLAS-Vigia` está desativada e, em 03/12 às 14:27, não havia painel, agendador,
+   executor nem ponte rodando.
+3. **Simulação diferente do real:** simulação com `EQTL3` 12 e `VIVT3` 2; Genial com `EQTL3` 6 e nenhuma `VIVT3`.
+   Caixa livre na simulação cerca de R$ 153; no real, R$ 465,53. `resync_book_to_real` corrige. **Não executada.**
+
+### Aplicado em 03/12/2026, a pedido do proprietário
+
+- Lista de 31 códigos aplicada (cópia anterior em `.supabase/mt5-instruments.backup-2026-12-03.json`).
+- Simulação ressincronizada com o real: caixa R$ 465,53, EQTL3 6, CYRE3 15, PSSA3 1 (cópia anterior em
+  `.supabase/paper-book-backup-2026-12-03.json`).
+- ATLAS iniciado por `scripts/start-atlas.ps1`. A tarefa `ATLAS-Vigia` continua desativada: reativar exige
+  administrador.
+- Relógio do Windows 3,6 s atrasado e sem sincronização: cotações recentes eram recusadas como
+  `STALE_MARKET_DATA`. O código tolera até 10 s; a sincronização do Windows segue pendente.
+- Trava do DASH liberada (modo simulado) após corrigir o supervisor. A ronda do DASH roda na nuvem, com o
+  deploy de produção antigo (`464f9a4`): a correção só vale lá depois de publicar.
+
+Código: o executor real agora avisa uma vez por dia os códigos bloqueados na ponte e diferenças entre simulação e
+real, e a recusa por papel não aprovado deixa de sugerir falta de saldo.

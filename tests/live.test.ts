@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { custodyShortfalls, liveFee, liveIntent, minimumSellPrice, quoteProblem, sendOutcome, sizeLiveBuy, sizeLiveSell } from "@/core/live";
+import { bookDivergence, instrumentGaps, liveQuote, custodyShortfalls, liveFee, liveIntent, minimumSellPrice, quoteProblem, sendOutcome, sizeLiveBuy, sizeLiveSell } from "@/core/live";
 
 describe("real-money sizing at Genial", () => {
   it("prices fees like the contract table", () => {
@@ -35,6 +35,27 @@ describe("real-money sizing at Genial", () => {
   it("flags only shares missing at the broker", () => {
     expect(custodyShortfalls({ PETR4: 37, VALE3: 10 }, [{ symbol: "PETR4", quantity: 137 }, { symbol: "VALE3", quantity: 5 }]))
       .toEqual([{ ticker: "VALE3", atlas: 10, broker: 5 }]);
+  });
+});
+
+describe("bridge coverage and book differences", () => {
+  it("lists the stocks whose fractional orders the bridge refuses", async () => {
+    const codes: Record<string, string> = { VALE3F: "UNAPPROVED_INSTRUMENT", ITUB4: "INSTRUMENT_NOT_VERIFIED_B3_CASH_EQUITY", ITUB4F: "NO_LIVE_TICK_YET",
+      PETR4: "UNAPPROVED_INSTRUMENT", PETR4F: "UNAPPROVED_INSTRUMENT", VIVT3: "UNAPPROVED_INSTRUMENT" };
+    expect(await instrumentGaps(["VALE3", "ITUB4", "PETR4", "VIVT3"], async (s) => codes[s] ?? null)).toEqual(["VALE3F", "PETR4", "PETR4F"]);
+  });
+
+  it("quotes the fractional book only when the standard symbol is refused", async () => {
+    const refused = new Error("refused"), other = new Error("down");
+    const quote = (failure?: Error) => async (s: string) => { if (failure && s === "VIVT3") throw failure; return s; };
+    expect(await liveQuote("VIVT3", quote(), (e) => e === refused)).toBe("VIVT3");
+    expect(await liveQuote("VIVT3", quote(refused), (e) => e === refused)).toBe("VIVT3F");
+    await expect(liveQuote("VIVT3", quote(other), (e) => e === refused)).rejects.toBe(other);
+  });
+
+  it("shows where the simulation and the real account differ", () => {
+    expect(bookDivergence({ EQTL3: 12, VIVT3: 2, CYRE3: 15 }, { EQTL3: 6, CYRE3: 15, PSSA3: 1 }))
+      .toEqual([{ ticker: "EQTL3", paper: 12, real: 6 }, { ticker: "PSSA3", paper: 0, real: 1 }, { ticker: "VIVT3", paper: 2, real: 0 }]);
   });
 });
 

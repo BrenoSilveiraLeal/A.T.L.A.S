@@ -95,6 +95,9 @@ const COUNCILS = [[-24, -17.33], [-17.33, -10.67], [-10.67, -4], [-4, 2.67]]
 const SPECIALIST_SHIRTS = ["#22a06b", "#2f6fd6", "#f28c28", "#9b6bff"]; // Otimista, Pessimista, Riscos do mundo, Realista
 // Snack bar (front right): two high tables and the counter along the right wall.
 const KITCHEN_TABLES: V2[] = [[16.4, 7.6], [16.4, 11.4]];
+/** Two chairs at each high table, west and east; the other two places are for standing. */
+const KITCHEN_PLACES: V2[] = [[-0.95, 0], [0.95, 0], [0, -0.95], [0, 0.95]];
+const KITCHEN_CHAIRS = 2;
 // Where the council analysts stand for a coffee and a chat on their breaks (outside working hours).
 const BREAK_SPOTS: [V2, number][] = [[[15, 6.4], Math.PI * 0.75], [[17.8, 6.4], -Math.PI * 0.75], [[15, 12.6], Math.PI * 0.25], [[17.8, 12.6], -Math.PI * 0.25],
   [[19.6, 9.4], Math.PI / 2], [[13.6, 9.0], -Math.PI / 2], [[-7.6, 7.8], Math.PI], [[3.8, 7.8], Math.PI],
@@ -109,7 +112,7 @@ function workingHours(at: Date, from = "09:45") {
 }
 /** The analysts sit down 30 min before the open (10:00) to read the charts and the news first. */
 const ANALYSTS_FROM = "09:30";
-const BAR_SPOTS: V2[] = [[21.5, 7.4], [21.5, 8.8], [21.5, 10.2], [21.5, 11.6]];
+const BAR_SPOTS: V2[] = [[21.5, 7.4], [21.5, 8.8], [21.5, 10.2]];
 const POOL_TABLE: V2 = [11.6, 11];
 // Market room: the chart screen hangs on the front wall of the meeting room (owner, 26/10/2026); a
 // long sofa faces it and two sofas close the sides, around a coffee table.
@@ -250,9 +253,9 @@ function slotFor(zone: OfficeZone, index: number, desk: number): Slot {
     return { pos, face: Math.PI / 2, pose: "chat", route: [[LOUNGE_LANE, CORRIDOR_Z], [LOUNGE_LANE, 6.2], [pos[0], 6.2]] };
   }
   const [tx, tz] = KITCHEN_TABLES[Math.floor(spot / 4)];
-  const angle = (spot % 4) * (Math.PI / 2) + Math.PI / 4;
-  const pos: V2 = [tx + Math.sin(angle) * 0.95, tz + Math.cos(angle) * 0.95];
-  return { pos, face: Math.atan2(tx - pos[0], tz - pos[1]), pose: "chat", route: [[LOUNGE_LANE, CORRIDOR_Z], [LOUNGE_LANE, 6.2], [pos[0], 6.2]] };
+  const [dx, dz] = KITCHEN_PLACES[spot % 4];
+  const pos: V2 = [tx + dx, tz + dz];
+  return { pos, face: Math.atan2(-dx, -dz), pose: spot % 4 < KITCHEN_CHAIRS ? "talk" : "chat", route: [[LOUNGE_LANE, CORRIDOR_Z], [LOUNGE_LANE, 6.2], [pos[0], 6.2]] };
 }
 
 /**
@@ -1050,12 +1053,14 @@ export function Office3D({ agents, boss, assistantTip, tvHeadline, tvLines, sele
       for (let s = 0; s < 5; s++) { const { pos, face } = councilSeat(roomIndex, s); chair(pos[0], pos[1], face, s < 4 ? "#3b3f47" : "#f07b2b"); }
       const screen = canvasTexture(900, 380);
       const cornerRoom = roomIndex === 0;
-      // Every council screen hangs on the back wall (owner, 10/11/2026). The first room is in the rounded
-      // corner, where the straight back wall is only 2.67 m long: its screen is smaller, same shape, in the middle of that stretch.
-      const tvW = cornerRoom ? 2.4 : 3.75, tvH = tvW * 380 / 900, tvX = cornerRoom ? -18.72 : tx;
-      const frame = box(tvW + 0.15, tvH + 0.15, 0.08, tvX, 2.25, -13.85, metal);
+      // Every council screen hangs on the back wall (owner, 10/11/2026) and has the same size (owner,
+      // 03/12/2026). The first room is in the rounded corner: a flat panel stands across part of the
+      // curve so its screen sits near the room's middle; the windows behind the panel become wall.
+      const tvW = 3.75, tvH = tvW * 380 / 900, tvX = cornerRoom ? -20.25 : tx, tvZ = cornerRoom ? -13.14 : -13.85;
+      if (cornerRoom) backWall.items.push(box(4.05, H, 0.12, tvX, H / 2, tvZ - 0.1, paint), box(1.75, H, 0.7, -19.12, H / 2, -13.65, paint));
+      const frame = box(tvW + 0.15, tvH + 0.15, 0.08, tvX, 2.25, tvZ, metal);
       const tv = new THREE.Mesh(new THREE.PlaneGeometry(tvW, tvH), new THREE.MeshBasicMaterial({ map: screen.texture, toneMapped: false }));
-      tv.position.set(tvX, 2.25, -13.8);
+      tv.position.set(tvX, 2.25, tvZ + 0.05);
       scene.add(registerDisplay(tv));
       backWall.items.push(frame, tv);
       const bubbleEl = document.createElement("div"); bubbleEl.className = "debate-bubble"; bubbleEl.hidden = true;
@@ -1156,7 +1161,10 @@ export function Office3D({ agents, boss, assistantTip, tvHeadline, tvLines, sele
     box(0.5, 0.7, 0.6, 23.25, 1.45, 7.2, metal); box(0.05, 0.2, 0.35, 22.98, 1.6, 7.2, matte("#ffb24a", 0.4));
     box(0.8, 2.2, 1.0, 23.35, 1.1, 4.8, steel);
     for (const [, z] of BAR_SPOTS) { cyl(0.22, 0.22, 0.05, 21.9, 0.78, z, fabric("#1f2a44")); cyl(0.03, 0.03, 0.76, 21.9, 0.38, z, metal); }
-    for (const [x, z] of KITCHEN_TABLES) { cyl(0.55, 0.55, 0.05, x, 1.1, z, wood); cyl(0.05, 0.05, 1.08, x, 0.54, z, metal); cyl(0.3, 0.3, 0.03, x, 0.015, z, metal); }
+    for (const [x, z] of KITCHEN_TABLES) {
+      cyl(0.55, 0.55, 0.05, x, 0.93, z, wood); cyl(0.05, 0.05, 0.91, x, 0.455, z, metal); cyl(0.3, 0.3, 0.03, x, 0.015, z, metal);
+      for (const [dx, dz] of KITCHEN_PLACES.slice(0, KITCHEN_CHAIRS)) chair(x + dx, z + dz, Math.atan2(-dx, -dz), "#f07b2b");
+    }
     {
       const [px, pz] = POOL_TABLE;
       box(3.2, 0.2, 1.7, px, 0.82, pz, darkWood);
@@ -1805,11 +1813,29 @@ export function Office3D({ agents, boss, assistantTip, tvHeadline, tvLines, sele
     const saved = { pos: new THREE.Vector3(), target: new THREE.Vector3() };
     const MOVE_KEYS = ["w", "a", "s", "d", "arrowup", "arrowdown", "arrowleft", "arrowright"];
     const onKey = (e: KeyboardEvent) => {
-      if (!fp) return;
       const k = e.key.toLowerCase();
-      if (!MOVE_KEYS.includes(k) || (e.target instanceof HTMLElement && ["INPUT", "TEXTAREA", "SELECT"].includes(e.target.tagName))) return;
-      e.preventDefault();
-      if (e.type === "keydown") keys.add(k); else keys.delete(k);
+      if (!MOVE_KEYS.includes(k)) return;
+      if (e.type === "keyup") { keys.delete(k); return; }
+      if (e.ctrlKey || e.metaKey || e.altKey || (e.target instanceof HTMLElement && (e.target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(e.target.tagName)))) return;
+      // In the map view only W A S D move the camera: the arrows keep scrolling the page.
+      if (!fp && k.length > 1) return;
+      e.preventDefault(); keys.add(k);
+      if (!fp && focusedNow.current) focusRef.current(null);
+    };
+    /** Map view (owner, 03/12/2026): W A S D slide the camera over the floor, forward being where it looks. */
+    const forward = new THREE.Vector3(), slide = new THREE.Vector3();
+    const panByKeys = (dt: number) => {
+      if (!keys.size || !controls.enabled || entry.at >= 0) return;
+      const ahead = Number(keys.has("w")) - Number(keys.has("s")), side = Number(keys.has("d")) - Number(keys.has("a"));
+      if (!ahead && !side) return;
+      forward.subVectors(controls.target, camera.position).setY(0).normalize();
+      slide.set(forward.x * ahead - forward.z * side, 0, forward.z * ahead + forward.x * side)
+        .normalize().multiplyScalar(camera.position.distanceTo(controls.target) * 0.7 * dt);
+      // Stops a little past the floor's edge (a mouse drag that went further is not pulled back).
+      const { x, z } = controls.target;
+      slide.x = Math.max(Math.min(x, -26), Math.min(Math.max(x, 26), x + slide.x)) - x;
+      slide.z = Math.max(Math.min(z, -16), Math.min(Math.max(z, 16), z + slide.z)) - z;
+      camera.position.add(slide); controls.target.add(slide);
     };
     const onLook = (e: MouseEvent) => {
       if (!fp || document.pointerLockElement !== labels.domElement) return;
@@ -2560,6 +2586,7 @@ export function Office3D({ agents, boss, assistantTip, tvHeadline, tvLines, sele
         camera.lookAt(pos.x + f[0] * Math.cos(pitch), eye + bob + Math.sin(pitch), pos.z + f[1] * Math.cos(pitch));
         for (const w of walls) { w.mesh.scale.y = 1; for (const item of w.items) item.visible = true; }
       } else {
+        panByKeys(dt);
         followFocus(dt);
         controls.update();
         cutaway(dt);
@@ -2676,7 +2703,7 @@ export function Office3D({ agents, boss, assistantTip, tvHeadline, tvLines, sele
       {firstPerson && <div className="office3d-fp-hint" role="status">
         Você é o Chefe · <b>W A S D</b> para andar · clique na tela e mexa o mouse para olhar · <b>Esc</b> solta o mouse · clique no bonequinho para sair
       </div>}
-      <div className="office3d-legend" aria-label="Legenda das bolinhas" title="Arraste para mover · botão do meio para girar · rodinha para aproximar · passe o mouse numa pessoa para ver os detalhes">
+      <div className="office3d-legend" aria-label="Legenda das bolinhas" title="Arraste ou W A S D para mover · botão do meio para girar · rodinha para aproximar · passe o mouse numa pessoa para ver os detalhes">
         <span><i className="status-dot own" /> tem ações</span><span><i className="status-dot buy" /> vai comprar</span>
         <span><i className="status-dot council" /> no conselho ou reunião</span><span><i className="status-dot wait" /> esperando</span>
         <span><i className="status-dot closed" /> bolsa fechada</span>

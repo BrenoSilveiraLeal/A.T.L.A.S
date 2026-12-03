@@ -89,6 +89,16 @@ export type AutopilotDecision =
   | { action: "BUY" | "SELL"; quantity: number; limitPrice: string; referencePrice: string; reason: string;
       indicators: Record<string, string | null> };
 
+/**
+ * A terminal quote slightly ahead of this computer's clock is a slow clock, not a bad quote
+ * (03/12/2026: Windows 3.6 s behind, the busiest stocks failed as stale). Within 10 s it is stamped
+ * with the local time; further ahead it stays as it came and is refused.
+ */
+export function clampClockSkew(quotedAt: string, now: number): string {
+  const ahead = Date.parse(quotedAt) - now;
+  return ahead > 0 && ahead <= 10_000 ? new Date(now).toISOString() : quotedAt;
+}
+
 export class AutopilotError extends Error {
   constructor(readonly code: string) { super(code); }
 }

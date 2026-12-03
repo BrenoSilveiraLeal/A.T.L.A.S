@@ -1,6 +1,7 @@
 import * as THREE from "three";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { ELEVATOR, floorLevel, TOWER } from "@/core/building";
-import { addPalms, buildCity, facadeMaterial, glows, Mass, NIGHT_SKY, prefersNight, roundedBody, roundedSlab, setNight, SKY, type FacadeStyle } from "./city";
+import { addPalms, buildCity, facadeMaterial, glows, Mass, NIGHT_SKY, prefersNight, roundedBody, roundedRect, roundedSlab, setNight, SKY, type FacadeStyle } from "./city";
 
 /**
  * The ATLAS headquarters (owner, 01/11/2026: "personalizar o prédio para ser do A.T.L.A.S", "bem
@@ -88,14 +89,21 @@ function bushes(group: THREE.Group, m: TowerMaterials, spots: [number, number, n
   group.add(b);
 }
 
-/** Glass railing with a white handrail around a rectangle, at height `y`. */
-function railing(group: THREE.Group, m: TowerMaterials, hw: number, hd: number, y = 0) {
-  const glass = new Mass(), top = new Mass();
-  glass.box(0, y, hd, hw * 2, 1.05, 0.05, false); glass.box(0, y, -hd, hw * 2, 1.05, 0.05, false);
-  glass.box(hw, y, 0, 0.05, 1.05, hd * 2, false); glass.box(-hw, y, 0, 0.05, 1.05, hd * 2, false);
-  top.box(0, y + 1.05, hd, hw * 2 + 0.1, 0.08, 0.12); top.box(0, y + 1.05, -hd, hw * 2 + 0.1, 0.08, 0.12);
-  top.box(hw, y + 1.05, 0, 0.12, 0.08, hd * 2 + 0.1); top.box(-hw, y + 1.05, 0, 0.12, 0.08, hd * 2 + 0.1);
-  group.add(new THREE.Mesh(glass.geometry(), m.rail), new THREE.Mesh(top.geometry(), m.white));
+/**
+ * Glass railing with a white handrail, at height `y`, following the floor slab's rounded corners
+ * (owner, 03/12/2026: a square railing stuck out past the slab).
+ */
+function railing(group: THREE.Group, m: TowerMaterials, hw: number, hd: number, radius: number, y = 0) {
+  const outline = roundedRect(hw * 2, hd * 2, radius).getPoints(12), glass: THREE.BufferGeometry[] = [], top: THREE.BufferGeometry[] = [];
+  outline.forEach((a, i) => {
+    const b = outline[(i + 1) % outline.length], length = a.distanceTo(b);
+    if (length < 0.01) return;
+    const turn = -Math.atan2(b.y - a.y, b.x - a.x), x = (a.x + b.x) / 2, z = (a.y + b.y) / 2;
+    glass.push(new THREE.BoxGeometry(length, 1.05, 0.05).rotateY(turn).translate(x, y + 0.525, z));
+    top.push(new THREE.BoxGeometry(length + 0.04, 0.08, 0.12).rotateY(turn).translate(x, y + 1.09, z));
+  });
+  group.add(new THREE.Mesh(mergeGeometries(glass)!, m.rail), new THREE.Mesh(mergeGeometries(top)!, m.white));
+  [...glass, ...top].forEach((g) => g.dispose());
 }
 
 /**
@@ -125,8 +133,8 @@ export function floorShell(floor: number, m: TowerMaterials, solid = true) {
   if (floor === PODIUM_TOP) {
     // Podium roof garden: lawns, palms, benches and a glass railing at the podium's edge.
     const [pw, pd] = footprint(0), lawn = new Mass(), wood = new Mass(), palms: [number, number, number, number][] = [], flowers: [number, number, number, number][] = [];
-    lawn.box(0, 0.45, pd / 2 - 2.3, pw - 4, 0.12, 3.6); lawn.box(0, 0.45, -pd / 2 + 2.3, pw - 4, 0.12, 3.6);
-    lawn.box(pw / 2 - 2.3, 0.45, 0, 3.6, 0.12, pd - 9); lawn.box(-pw / 2 + 2.3, 0.45, 0, 3.6, 0.12, pd - 9);
+    lawn.box(0, 0.45, pd / 2 - 2.3, pw - 10, 0.12, 3.6); lawn.box(0, 0.45, -pd / 2 + 2.3, pw - 10, 0.12, 3.6);
+    lawn.box(pw / 2 - 2.3, 0.45, 0, 3.6, 0.12, pd - 10); lawn.box(-pw / 2 + 2.3, 0.45, 0, 3.6, 0.12, pd - 10);
     for (let x = -pw / 2 + 5; x <= pw / 2 - 5; x += 9) for (const z of [pd / 2 - 2.3, -pd / 2 + 2.3]) {
       if (z > 0 && Math.abs(x - ELEVATOR.x) < 4) continue;
       palms.push([x, 0.57, z, 0.6]); wood.box(x + 4.5, 0.57, z, 2.2, 0.45, 0.7); flowers.push([x + 2.3, 0.57, z + 0.8, 0.6]);
@@ -134,13 +142,13 @@ export function floorShell(floor: number, m: TowerMaterials, solid = true) {
     for (const x of [pw / 2 - 2.3, -pw / 2 + 2.3]) for (const z of [-8, 0, 8]) flowers.push([x, 0.57, z, 0.75]);
     g.add(new THREE.Mesh(lawn.geometry(), m.lawn), new THREE.Mesh(wood.geometry(), m.wood));
     bushes(g, m, flowers); addPalms(g, palms);
-    railing(g, m, pw / 2 - 0.4, pd / 2 - 0.4, 0.45);
+    railing(g, m, pw / 2 - 0.4, pd / 2 - 0.4, 5.6, 0.45);
   }
   if (floor === CROWN_FROM) {
     // Deck on the setback: wood floor, sun umbrellas, planters.
     const deck = new Mass(), poles = new Mass(), flowers: [number, number, number, number][] = [];
-    deck.box(0, 0.45, D / 2 - 2, W - 4, 0.1, 3.6); deck.box(0, 0.45, -D / 2 + 2, W - 4, 0.1, 3.6);
-    deck.box(W / 2 - 2.4, 0.45, 0, 4.4, 0.1, D - 8); deck.box(-W / 2 + 2.4, 0.45, 0, 4.4, 0.1, D - 8);
+    deck.box(0, 0.45, D / 2 - 2.1, W - 8, 0.1, 3.4); deck.box(0, 0.45, -D / 2 + 2.1, W - 8, 0.1, 3.4);
+    deck.box(W / 2 - 2.4, 0.45, 0, 4, 0.1, D - 8); deck.box(-W / 2 + 2.4, 0.45, 0, 4, 0.1, D - 8);
     g.add(new THREE.Mesh(deck.geometry(), m.deck));
     const shades = new THREE.Group();
     for (const [x, z] of [[-14, D / 2 - 2], [-4, D / 2 - 2], [10, D / 2 - 2], [-10, -D / 2 + 2], [8, -D / 2 + 2]]) {
@@ -150,7 +158,7 @@ export function floorShell(floor: number, m: TowerMaterials, solid = true) {
     }
     g.add(new THREE.Mesh(poles.geometry(), m.white), shades);
     bushes(g, m, flowers);
-    railing(g, m, W / 2 - 0.4, D / 2 - 0.4, 0.55);
+    railing(g, m, W / 2 - 0.4, D / 2 - 0.4, R - 0.4, 0.55);
   }
   return g;
 }
@@ -201,7 +209,7 @@ export function crownTop(m: TowerMaterials) {
   for (let x = -cw / 2 + 5; x <= cw / 2 - 5; x += 4) loungers.box(x, 0.66, -1, 1, 0.35, 2.2);
   g.add(new THREE.Mesh(loungers.geometry(), m.white));
   addPalms(g, [[-cw / 2 + 3, 0.65, -cd / 2 + 3, 0.6], [cw / 2 - 3, 0.65, -cd / 2 + 3, 0.6], [-cw / 2 + 3, 0.65, 2, 0.5], [cw / 2 - 3, 0.65, 2, 0.5]]);
-  railing(g, m, cw / 2 - 0.6, cd / 2 - 0.6, 3.45);
+  railing(g, m, cw / 2 - 0.6, cd / 2 - 0.6, R - 0.6, 3.45);
   const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.25, 9, 10), m.white); mast.position.set(-cw / 2 + 6, 7.5, -cd / 2 + 4); g.add(mast);
   return g;
 }

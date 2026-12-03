@@ -29,6 +29,7 @@ MAX_RESPONSE_BYTES = 200_000
 MAX_PER_MINUTE = 120
 ALLOWLIST_TTL = 300
 MAX_QUOTE_AGE_MS = 24 * 60 * 60 * 1000
+MAX_CLOCK_SKEW_MS = 10_000  # a slow Windows clock makes fresh trades look future
 
 
 def load_env() -> None:
@@ -102,7 +103,7 @@ class QuoteService:
         server_ms = int(tick.time_msc)
         utc_ms = server_ms - self.server_offset_minutes * 60_000
         now_ms = int(time.time() * 1000)
-        if utc_ms > now_ms + 2500 or now_ms - utc_ms > MAX_QUOTE_AGE_MS:
+        if utc_ms > now_ms + MAX_CLOCK_SKEW_MS or now_ms - utc_ms > MAX_QUOTE_AGE_MS:
             return None
         at = datetime.fromtimestamp(utc_ms / 1000, timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
         price = float(tick.last)

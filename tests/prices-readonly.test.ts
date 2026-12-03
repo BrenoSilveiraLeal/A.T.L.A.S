@@ -59,7 +59,7 @@ describe("read-only MT5 quote fallback", () => {
     process.env.ATLAS_QUOTES_TOKEN = "q".repeat(48);
     const transport = vi.fn(async () => Response.json({ symbol: "CMIG4", last: 11.25, quotedAt: "2026-12-01T12:00:00.000Z" }));
     vi.stubGlobal("fetch", transport);
-    const query: any = { select: () => query, eq: () => query,
+    const query: Record<string, unknown> = { select: () => query, eq: () => query,
       then: (resolve: (value: unknown) => unknown) => Promise.resolve({ data: [{ ticker: "CMIG4" }], error: null }).then(resolve) };
     const db = { from: vi.fn(() => query) } as never;
     await expect(loadPrices(db, "owner")).resolves.toMatchObject({ source: "MT5", prices: { CMIG4: { price: 11.25 } } });

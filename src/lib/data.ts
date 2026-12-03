@@ -3,6 +3,7 @@ import { adminClient } from "./supabase";
 import { required } from "./env";
 import { ApiError } from "./auth";
 import { bridgeQuote } from "./prices";
+import { clampClockSkew } from "@/core/autopilot";
 import { loadBars } from "./market-bars";
 import type { MarketHistory } from "@/providers/types";
 import {
@@ -101,8 +102,9 @@ export async function cached<T>(
 export async function readQuote(ticker: string) {
   const live = await bridgeQuote(ticker);
   if (live) {
-    const ageSeconds = Math.max(0, (Date.now() - Date.parse(live.at)) / 1000);
-    return { ticker, price: live.price.toFixed(2), currency: "BRL" as const, dataTimestamp: live.at, retrievedAt: new Date().toISOString(),
+    const now = Date.now(), at = clampClockSkew(live.at, now);
+    const ageSeconds = Math.max(0, (now - Date.parse(at)) / 1000);
+    return { ticker, price: live.price.toFixed(2), currency: "BRL" as const, dataTimestamp: at, retrievedAt: new Date(now).toISOString(),
       source: "https://www.genialinvestimentos.com.br/metatrader-5", feed: "DELAYED" as const, tradable: false as const,
       ageSeconds, freshness: ageSeconds > 3600 ? ("STALE" as const) : ("DELAYED" as const) };
   }
