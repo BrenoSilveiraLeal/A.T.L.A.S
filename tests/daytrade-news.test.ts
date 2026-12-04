@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { INITIAL_STATUS } from "@/core/daytrade/desks";
 import { newsWorker, type MarketEvent, type NewsSnapshot } from "@/core/daytrade/agents";
-import { parseBcbIcs } from "@/lib/daytrade/news";
+import { parseBcbIcs, relevantToWin } from "@/lib/daytrade/news";
 
 const now = "2026-11-03T13:00:00.000Z";
 
@@ -17,6 +17,11 @@ function event(impact: MarketEvent["impact"], kind: MarketEvent["kind"] = "NEWS"
 }
 
 describe("DASH news and calendar gate", () => {
+  it("limits medium headlines to WIN market subjects", () => {
+    expect(relevantToWin("Bitcoin cai após prisão no Paraguai")).toBe(false);
+    expect(relevantToWin("Ibovespa cai com alta dos juros e dólar")).toBe(true);
+    expect(relevantToWin("Petrobras recua após balanço")).toBe(true);
+  });
   it("fails closed when feed coverage is incomplete or stale", () => {
     const incomplete = newsWorker.step(snapshot([], { complete: false }), { status: INITIAL_STATUS, now, limits: null });
     const stale = newsWorker.step(snapshot([], { refreshedAt: "2026-11-03T12:00:00.000Z" }), { status: INITIAL_STATUS, now, limits: null });

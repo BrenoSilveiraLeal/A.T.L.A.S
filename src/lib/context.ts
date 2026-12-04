@@ -18,7 +18,7 @@ import { assessContext, MARKET_QUERY, resolveCompany, type ContextAssessment } f
  */
 export async function softCached<T>(provider: string, key: string, ttlMs: number, maxStaleMs: number, dailyLimit: number,
   source: string, fetcher: () => Promise<T>, canFetch: () => Promise<boolean> = async () => true,
-  retrySeconds = 600): Promise<T | null> {
+  retrySeconds = 600, dailyBudgetKey = provider): Promise<T | null> {
   const db = adminClient(), owner = required("ATLAS_OWNER_ID"), now = Date.now();
   const found = await db.from("market_data_cache").select("payload,retrieved_at").eq("owner_id", owner)
     .eq("provider", provider).eq("ticker", key).eq("data_kind", "READ_CACHE_V1")
@@ -28,12 +28,12 @@ export async function softCached<T>(provider: string, key: string, ttlMs: number
   if (age >= 0 && age < ttlMs) return found.data!.payload as T;
   const stale = age >= 0 && age < maxStaleMs ? (found.data!.payload as T) : null;
   try {
-    const allowance = await db.rpc("consume_rate_limit", { p_key: `provider:${provider}:${new Date(now).toISOString().slice(0, 10)}`,
-      p_limit: dailyLimit, p_window_seconds: 86400 });
-    if (allowance.error || !allowance.data) return stale;
     // Back off per key: a failing source is retried at most once per retrySeconds, not every tick.
     const attempt = await db.rpc("consume_rate_limit", { p_key: `attempt:${provider}:${key}`, p_limit: 1, p_window_seconds: retrySeconds });
     if (attempt.error || !attempt.data || !(await canFetch())) return stale;
+    const allowance = await db.rpc("consume_rate_limit", { p_key: `provider:${dailyBudgetKey}:${new Date(now).toISOString().slice(0, 10)}`,
+      p_limit: dailyLimit, p_window_seconds: 86400 });
+    if (allowance.error || !allowance.data) return stale;
     const result = await fetcher();
     const saved = await db.from("market_data_cache").upsert({ owner_id: owner, provider, ticker: key, data_kind: "READ_CACHE_V1",
       quality: "EOD", source_url: source, payload: result, retrieved_at: new Date().toISOString(), provider_timestamp: null },

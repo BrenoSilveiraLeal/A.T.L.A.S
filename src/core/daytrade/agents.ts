@@ -240,9 +240,11 @@ export const priceWorker: DeskWorker<DeskContracts["price"]["in"], DeskContracts
     if (invalid || candles.length < 30) return { state: "BLOCKED", output: null, reason: invalid ? "Preço, volume ou origem do candle inválidos; entradas bloqueadas." : "Aguardando pelo menos 30 candles validados." };
     const sorted = [...candles].sort((a, b) => a.start.localeCompare(b.start));
     const day = (value: string) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date(value));
+    const evaluatedDay = day(sorted.at(-1)!.start);
     if (sorted.some((bar, index) => index > 0 && (bar.instrument !== sorted[0].instrument ||
       Date.parse(bar.start) <= Date.parse(sorted[index - 1].start) ||
-      (day(bar.start) === day(sorted[index - 1].start) && Date.parse(bar.start) - Date.parse(sorted[index - 1].start) !== 60_000))))
+      (day(bar.start) === evaluatedDay && day(sorted[index - 1].start) === evaluatedDay &&
+        Date.parse(bar.start) - Date.parse(sorted[index - 1].start) !== 60_000))))
       return { state: "BLOCKED", output: null, reason: "Instrumento misturado ou lacuna temporal; entradas bloqueadas." };
     const invalidBook = snapshot.book.some((item) => !item || !item.provenance || !/^[A-Z0-9$]{1,16}$/.test(item.instrument) ||
       item.instrument !== sorted[0]?.instrument ||

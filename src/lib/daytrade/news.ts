@@ -116,7 +116,8 @@ async function readCachedSource<T>(db: SupabaseClient, ownerId: string, provider
   label: string, fetcher: () => Promise<T>, ttlMs: number, dailyLimit: number, url: string, refresh: boolean): Promise<CachedSource<T>> {
   const cacheKey = `${provider}:${key}`;
   try {
-    const payload = refresh ? await softCached(provider, key, ttlMs, FRESH_MS, dailyLimit, url, fetcher, async () => true, 120) : null;
+    const payload = refresh ? await softCached(provider, key, ttlMs, FRESH_MS, dailyLimit, url, fetcher, async () => true, 120,
+      `daytrade:${provider}:${key}`) : null;
     const row = await db.from("market_data_cache").select("payload,retrieved_at").eq("owner_id", ownerId)
       .eq("provider", provider).eq("ticker", key).eq("data_kind", "READ_CACHE_V1")
       .order("retrieved_at", { ascending: false }).limit(1).maybeSingle();
@@ -137,6 +138,11 @@ function eventIsRelevant(event: IcsEvent, now: string): boolean {
   return Math.abs(eventMs - nowMs) <= 45 * MINUTE;
 }
 
+/** Restrict a merely negative headline to subjects that can move the WIN. */
+export function relevantToWin(title: string): boolean {
+  return /(?:^|[^\p{L}\p{N}])(?:ibovespa|ibov|b3|bolsa(?:s)?|a[cç][oõ]es|índice|indice|selic|copom|banco central|bc|juros|infla[cç][aã]o|ipca|d[oó]lar|c[aâ]mbio|real brasileiro|fiscal|arcabou[cç]o|or[cç]amento|d[ií]vida p[uú]blica|fed|fomc|treasur(?:y|ies)|wall street|s&p 500|nasdaq|petr[oó]leo|brent|china|vale|petrobras|ita[uú]|bradesco|banco do brasil|eletrobras|b3sa3|vale3|petr[34]|itub4|bbdc4|bbas3)(?=$|[^\p{L}\p{N}])/iu.test(title);
+}
+
 function headlineEvents(source: CachedSource<Headline[]>, now: string, maxAge: number): MarketEvent[] {
   if (!Array.isArray(source.payload) || !source.retrievedAt) return [];
   const received = Date.parse(source.retrievedAt), nowMs = Date.parse(now);
@@ -145,7 +151,7 @@ function headlineEvents(source: CachedSource<Headline[]>, now: string, maxAge: n
     const at = Date.parse(headline.seenAt);
     if (!headline.title || !/^https:\/\//.test(headline.url) || !Number.isFinite(at) || nowMs - at < 0 || nowMs - at > HEADLINE_IMPACT_WINDOW_MS) return [];
     const tone = headlineTone(headline.title);
-    const impact = tone.severe || tone.stress ? "HIGH" : tone.tone === "DOWN" ? "MEDIUM" : "LOW";
+    const impact = tone.severe || tone.stress ? "HIGH" : tone.tone === "DOWN" && relevantToWin(headline.title) ? "MEDIUM" : "LOW";
     return [{ kind: "NEWS" as const, title: headline.title.slice(0, 300), at: new Date(at).toISOString(), impact,
       provenance: { source: source.label, receivedAt: new Date(received).toISOString(), delayMs: nowMs - received, simulated: false } }];
   });
@@ -162,7 +168,7 @@ export async function loadDashNewsSnapshot(db: SupabaseClient, ownerId: string, 
       ? `https://www.bcb.gov.br/api/exportarics/sitebcb/agendaics?lista=${encodeURIComponent(feed.lista)}`
       : "https://www.bcb.gov.br/api/exportarics/sitebcb/eventosics";
     return readCachedSource(db, ownerId, "daytrade-bcb-calendar", feed.key, feed.label,
-      () => fetchIcs(url), CALENDAR_TTL_MS, 600, url, refresh);
+      () => fetchIcs(url), CALENDAR_TTL_MS, 1_000, url, refresh);
   });
   const headlines = [
     readCachedSource(db, ownerId, "daytrade-bcb-news", "atom", "Banco Central",
