@@ -2,7 +2,7 @@ import { z } from "zod";
 import { ApiError, requireOwner } from "@/lib/auth";
 import { checkCron, checkOrigin, checkProfitDllGateway, failure, json, readBody } from "@/lib/http";
 import { adminClient } from "@/lib/supabase";
-import { appendJournal, loadDashConfiguration, loadDashRecords, loadDashStatus, recordHeartbeat, saveDashExecutionSettings, setHalt } from "@/lib/daytrade/store";
+import { appendJournal, loadDashConfiguration, loadDashRecords, loadDashStatus, loadShadow1030, recordHeartbeat, saveDashExecutionSettings, setHalt } from "@/lib/daytrade/store";
 import { runCycle } from "@/core/daytrade/cycle";
 import { backtestWorker, feedWorker, newsWorker, positionsWorker, priceWorker, riskWorker, strategyWorker, supervisorWorker, type Candle, type Heartbeat } from "@/core/daytrade/agents";
 import { ownerExecutionSettingsSchema, paperReadiness, roomLimits } from "@/core/daytrade/config";
@@ -144,6 +144,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ reso
       if (state.error || fills.error) throw new ApiError(500, "DASH_READ_FAILED", "NÃ£o foi possÃ­vel ler a simulaÃ§Ã£o futura do DASH.");
       return json({ state: state.data ?? [], fills: fills.data ?? [] });
     }
+    if (resource === "shadow-1030") return json(await loadShadow1030(db, user.id));
     if (resource === "tax-estimate") {
       // The owner session is checked above; admin reads are still strictly scoped to that owner.
       // Stop at a fixed history ceiling and refuse to publish partial monthly totals as complete.
@@ -431,6 +432,17 @@ export async function POST(request: Request, { params }: { params: Promise<{ res
         let latestPaperState: { positionSide: number; realizedPnlToday: number; tradesToday: number } | null = null;
         let latestRiskFinding: string | null = null;
         for (const closed of [...freshClosedBars].sort((a, b) => a.bucketAt.localeCompare(b.bucketAt))) {
+          // Independent, forward-only research ledger. It cannot create broker orders and does
+          // not change opening-range-vwap-v1 or its confirmed owner risk/cost settings.
+          if (dayTradeSession(new Date(closed.bucketAt), config, instrument.expiresOn ?? null).state === "OPEN") {
+            const shadow = await db.rpc("dt_apply_shadow_1030_bar", { p_event: {
+              owner_id: ownerId, instrument: instrument.symbol, bar_at: closed.bucketAt,
+              open: closed.open, high: closed.high, low: closed.low, close: closed.close,
+            } });
+            // Deployment may precede the unapplied migration; keep the existing paper engine alive.
+            if (shadow.error && !["PGRST202", "42883"].includes(shadow.error.code ?? ""))
+              throw new ApiError(500, "DASH_WRITE_FAILED", "Falha ao atualizar a pesquisa paper das 10:30.");
+          }
           const prefix = allBars.filter((bar) => Date.parse(bar.bucket_at) <= Date.parse(closed.bucketAt));
           const signal = analyzeOpeningRange(prefix, closed.bucketAt, instrument.expiresOn ?? null, instrument.tickSize);
           const strategy = runResearchStrategy(prefix);

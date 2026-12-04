@@ -540,3 +540,69 @@ describe("DASH market-data database boundary", () => {
     expect(quotes.rows[0].count).toBe(0);
   });
 });
+
+describe("DASH 10:30 shadow paper boundary", () => {
+  const shadow = async (minute: number, overrides: Record<string, unknown> = {}) => {
+    const hh = String(Math.floor(minute / 60)).padStart(2, "0");
+    const mm = String(minute % 60).padStart(2, "0");
+    const bar = { owner_id: owner, instrument: "WINZ26", bar_at: `2026-11-02T${hh}:${mm}:00-03:00`,
+      open: 100000, high: 100010, low: 99990, close: 100000, ...overrides };
+    const result = await db.query<{ result: { action: string; positionSide: number; tradesToday: number; validSample: boolean } }>(
+      "select public.dt_apply_shadow_1030_bar($1::jsonb) as result", [JSON.stringify(bar)]);
+    return result.rows[0].result;
+  };
+  const morning = async (signalClose: number) => {
+    for (let minute = 540; minute <= 628; minute++) await shadow(minute);
+    return shadow(629, { close: signalClose, high: Math.max(100010, signalClose), low: Math.min(99990, signalClose) });
+  };
+
+  it("exposes owner reads under RLS and keeps writes behind the service RPC", async () => {
+    const grants = await db.query<{ anon_execute: boolean; owner_execute: boolean; service_execute: boolean; rls: boolean }>(`
+      select has_function_privilege('anon','public.dt_apply_shadow_1030_bar(jsonb)','execute') as anon_execute,
+        has_function_privilege('authenticated','public.dt_apply_shadow_1030_bar(jsonb)','execute') as owner_execute,
+        has_function_privilege('service_role','public.dt_apply_shadow_1030_bar(jsonb)','execute') as service_execute,
+        c.relrowsecurity as rls from pg_class c where c.relname='dt_shadow_1030_state'`);
+    expect(grants.rows).toEqual([{ anon_execute: false, owner_execute: false, service_execute: true, rls: true }]);
+  });
+
+  it("requires a breakout, opens once at 10:30 and deduplicates a repeated bar", async () => {
+    expect((await morning(100020)).action).toBe("ENTRY_QUEUED");
+    expect(await shadow(630)).toMatchObject({ action: "ENTRY_FILLED", positionSide: 1, tradesToday: 1 });
+    expect((await shadow(630)).action).toBe("DUPLICATE");
+    const fills = await db.query<{ action: string; price: string }>(
+      "select action,price from public.dt_shadow_1030_fills order by id");
+    expect(fills.rows).toMatchObject([{ action: "ENTRY", price: "100005" }]);
+  });
+
+  it("does not enter without a breakout or after a missing minute", async () => {
+    expect((await morning(100000)).action).toBe("NO_ACTION");
+    expect((await shadow(630)).tradesToday).toBe(0);
+    await db.exec("reset role");
+    await db.query("delete from public.dt_shadow_1030_state where owner_id=$1", [owner]);
+    await db.exec("set local role service_role");
+    await shadow(540);
+    expect((await shadow(542)).action).toBe("DATA_GAP");
+    for (let minute = 543; minute <= 629; minute++) await shadow(minute, minute === 629 ? { close: 100020, high: 100020 } : {});
+    expect((await shadow(630)).tradesToday).toBe(0);
+  });
+
+  it("handles a short, a stop and the R$ 2/R$ 4 unverified outcomes", async () => {
+    expect((await morning(99980)).action).toBe("ENTRY_QUEUED");
+    expect(await shadow(630, { high: 100300 })).toMatchObject({ action: "STOP_EXIT", positionSide: 0, tradesToday: 1 });
+    expect(await shadow(631, { close: 100020, high: 100020 })).toMatchObject({ action: "NO_ACTION", positionSide: 0, tradesToday: 1 });
+    const exit = await db.query<{ gross_pnl: string; net_cost_2: string; net_cost_4: string; cost_verified: boolean }>(
+      "select gross_pnl,net_cost_2,net_cost_4,cost_verified from public.dt_shadow_1030_fills where action='EXIT'");
+    expect(exit.rows).toHaveLength(1);
+    expect(exit.rows[0].cost_verified).toBe(false);
+    expect(Number(exit.rows[0].net_cost_2) - Number(exit.rows[0].net_cost_4)).toBeCloseTo(2);
+  });
+
+  it("exits on the 17:34 close, corresponding to 17:35", async () => {
+    await morning(100020);
+    await shadow(630);
+    await db.exec("reset role");
+    await db.query("update public.dt_shadow_1030_state set last_bar_at='2026-11-02T17:33:00-03:00' where owner_id=$1", [owner]);
+    await db.exec("set local role service_role");
+    expect(await shadow(1054, { close: 100050, high: 100050 })).toMatchObject({ action: "TIME_EXIT", positionSide: 0, tradesToday: 1 });
+  });
+});

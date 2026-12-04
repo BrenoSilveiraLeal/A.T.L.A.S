@@ -26,6 +26,10 @@ type PaperData = {
   state: Array<{ instrument: string; position_side: number; entry_price: string | null; stop_price: string | null; pending_side: number; trades_today: number; realized_pnl_today: string; last_bar_at: string | null }>;
   fills: Array<{ instrument: string; bar_at: string; action: "ENTRY" | "EXIT"; side: "BUY" | "SELL"; price: string; fees: string; net_pnl: string | null; reason: string }>;
 };
+type Shadow1030Data = {
+  state: Array<{ instrument: string; session_day: string; position_side: number; trades_today: number; valid_sample: boolean; realized_net_2: string }>;
+  fills: Array<{ instrument: string; session_day: string; action: "ENTRY" | "EXIT"; side: "BUY" | "SELL"; reason: string; gross_pnl: string | null; net_cost_2: string | null; net_cost_4: string | null }>;
+};
 type PaperTaxEstimate = {
   status: "READY" | "NO_CLOSED_TRADES" | "HISTORY_LIMIT";
   carryInUnknown?: boolean;
@@ -83,6 +87,7 @@ export function DashView({ connected = false }: { connected?: boolean }) {
   const [missing, setMissing] = useState<string[] | null>(null);
   const [paperMissing, setPaperMissing] = useState<string[] | null>(null);
   const [paper, setPaper] = useState<PaperData | null>(null);
+  const [shadow1030, setShadow1030] = useState<Shadow1030Data | null>(null);
   const [paperTax, setPaperTax] = useState<PaperTaxEstimate | null>(null);
   const [config, setConfig] = useState<DashConfig | null>(null);
   const [executionForm, setExecutionForm] = useState<ExecutionForm>(EMPTY_EXECUTION_FORM);
@@ -149,6 +154,20 @@ export function DashView({ connected = false }: { connected?: boolean }) {
         if (!response.ok) throw new Error(data.error ?? "Falha ao ler a simulação paper.");
         if (alive) setPaper(data);
       } catch { if (alive) setPaper(null); }
+    };
+    void load(); const timer = window.setInterval(load, 15000);
+    return () => { alive = false; window.clearInterval(timer); };
+  }, [connected, tab]);
+  useEffect(() => {
+    if (!connected || tab !== "panel") return;
+    let alive = true;
+    const load = async () => {
+      try {
+        const response = await fetch("/api/daytrade/shadow-1030", { cache: "no-store" });
+        if (!response.ok) throw new Error("Pesquisa indisponível");
+        const data = await response.json();
+        if (alive) setShadow1030(data);
+      } catch { if (alive) setShadow1030(null); }
     };
     void load(); const timer = window.setInterval(load, 15000);
     return () => { alive = false; window.clearInterval(timer); };
@@ -400,6 +419,13 @@ export function DashView({ connected = false }: { connected?: boolean }) {
           </article>
           {signals}
           {orders}
+          <article className="dash-card wide">
+            <h2>Pesquisa 10:30 · somente simulação</h2>
+            <p className="dash-note">Regra ainda sem aprovação estatística. Faixa 09:00–09:59; sinal no fechamento do candle M1 10:29; entrada na abertura 10:30; stop de 250 pontos; saída no fechamento do candle 17:34 (às 17:35). Um contrato e uma operação por dia. Teto de perda diária R$ 60 para esta pesquisa. Nenhuma ordem vai à corretora.</p>
+            <p className="dash-note">Custos hipotéticos por ida e volta: R$ 2 e R$ 4, ambos não verificados pela nota da Genial. Um tick de slippage adverso por lado é modelado separadamente.</p>
+            {shadow1030?.state.length ? shadow1030.state.map((row) => <p key={row.instrument} className="dash-note">{row.instrument} · {row.session_day}: {row.trades_today} operação(ões); {row.valid_sample ? "amostra contínua" : "amostra invalidada por barra ausente"}; resultado realizado com custo R$ 2: R$ {Number(row.realized_net_2).toFixed(2)}.</p>) : <p className="dash-note">Ainda sem observação paper das 10:30.</p>}
+            {shadow1030?.fills.filter((fill) => fill.action === "EXIT").slice(0, 5).map((fill) => <p key={`${fill.instrument}:${fill.session_day}`} className="dash-note">{fill.session_day} · {fill.instrument} · {fill.reason}: bruto R$ {Number(fill.gross_pnl).toFixed(2)}; com R$ 2: R$ {Number(fill.net_cost_2).toFixed(2)}; com R$ 4: R$ {Number(fill.net_cost_4).toFixed(2)}.</p>)}
+          </article>
           <article className="dash-card">
             <h2>Posições e saldo</h2>
             <p className="dash-note">Reconciliação da corretora indisponível. Abaixo aparecem apenas posições do simulador.</p>

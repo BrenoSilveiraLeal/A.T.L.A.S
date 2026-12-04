@@ -9,6 +9,16 @@
 
 **DASH** significa **Day-trading Analysis & Strategy Hub**. É o módulo de pesquisa e simulação de day trade no produto ATLAS. Este documento descreve o código atual e suas dependências externas; não declara operação pronta nem rentabilidade.
 
+## Pesquisa separada: continuação das 10:30
+
+`shadow-1030-v1` é somente simulação, sem aprovação estatística e sem envio de ordens. O registro paper e a RPC ficam separados de `opening-range-vwap-v1`; os limites e custos confirmados dessa estratégia anterior não foram alterados. A nova hipótese usa 1 contrato, no máximo 1 operação por dia e teto diário de perda de R$ 60. Com stop de 250 pontos, valor de R$ 0,20 por ponto, 1 tick de 5 pontos de slippage por lado e até R$ 4 de custo hipotético total, a perda planejada é R$ 56. Um salto de preço pode superar esse teto; nesse caso não há segunda operação no dia.
+
+O horário do candle ProfitDLL/MT5 é o da **abertura**. A faixa usa candles M1 marcados 09:00–09:59. O sinal usa o fechamento do candle 10:29, que ocorre às 10:30; a entrada usa a abertura do candle 10:30. O `win_shadow.py` trabalha com M5: seu candle 10:25 também fecha às 10:30. A definição M1 antiga de `win_lab.strat_c` usa o candle marcado 10:30, que fecha por volta de 10:31, e **não** é a regra adotada no DASH.
+
+Os textos antigos dizem “saída às 17:30”, mas o `win_shadow.py` usa o fechamento do candle M5 marcado 17:30, portanto às **17:35**. O DASH usa o fechamento do candle M1 17:34 para representar esse mesmo instante. A sessão regular do WIN permanece aberta até 18:00 ou 18:25 conforme o calendário do projeto, portanto permite 17:35. Barra ausente invalida a amostra; o simulador não inventa um preço de saída. Os dois cenários exibidos, R$ 2 e R$ 4 por operação completa, são **hipóteses não verificadas** até receber uma nota da Genial.
+
+O teste de equivalência usa os mesmos candles M5 de 25/11, 26/11 e 01/12/2026 exportados do MT5 e reproduz o resultado bruto de `win_shadow.py` nesses dias. O arquivo MT5 codifica a hora do pregão em timestamps UTC, enquanto o DASH interpreta timestamps em `America/Sao_Paulo`; os testes comparam a hora de pregão, não afirmam equivalência dos timestamps brutos.
+
 ## Estado implementado
 
 - A rota `/daytrade` usa a autenticação do proprietário do ATLAS. As leituras privadas exigem AAL2; gravações do proprietário verificam origem e sessão. A ingestão do coletor usa um segredo próprio, separado de `CRON_SECRET`, e identifica o proprietário no servidor.

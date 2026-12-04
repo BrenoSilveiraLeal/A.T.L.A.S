@@ -155,3 +155,15 @@ export async function loadDashRecords(db: Db, ownerId: string, table: "dt_journa
   if (error) throw new ApiError(500, "DASH_READ_FAILED", "Não foi possível ler o DASH.");
   return data ?? [];
 }
+
+/** Separate forward research ledger; never treated as an approved live strategy. */
+export async function loadShadow1030(db: Db, ownerId: string) {
+  const [state, fills] = await Promise.all([
+    db.from("dt_shadow_1030_state").select("instrument,session_day,position_side,entry_price,stop_price,trades_today,realized_net_2,valid_sample,last_bar_at").eq("owner_id", ownerId),
+    db.from("dt_shadow_1030_fills").select("instrument,session_day,bar_at,action,side,price,reason,gross_pnl,net_cost_2,net_cost_4,cost_verified").eq("owner_id", ownerId).order("bar_at", { ascending: false }).limit(100),
+  ]);
+  if (state.error || fills.error) throw new ApiError(500, "DASH_READ_FAILED", "Não foi possível ler a pesquisa paper das 10:30.");
+  return { strategyVersion: "shadow-1030-v1", approvedStatistically: false, mode: "SIMULATED",
+    costScenarios: [{ roundTrip: 2, verified: false }, { roundTrip: 4, verified: false }],
+    limits: { contracts: 1, tradesPerDay: 1, dailyLoss: 60 }, state: state.data ?? [], fills: fills.data ?? [] };
+}
