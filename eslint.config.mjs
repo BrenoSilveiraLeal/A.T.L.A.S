@@ -7,6 +7,7 @@ export default defineConfig([
   globalIgnores([
     ".next/**",
     "node_modules/**",
+    ".supabase/**",
     "next-env.d.ts",
     "supabase/functions/**",
     "artifacts/**",
