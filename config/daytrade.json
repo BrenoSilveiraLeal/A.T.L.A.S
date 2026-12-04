@@ -8,6 +8,7 @@
       "enabled": true,
       "symbol": "WINZ26",
       "expiresOn": "2026-12-16",
+      "rollover": { "from": "2026-12-15", "symbol": "WING27", "expiresOn": "2027-02-17" },
       "expirySource": "https://www.b3.com.br/pt_br/solucoes/plataformas/puma-trading-system/para-participantes-e-traders/calendario-de-negociacao/vencimentos/calendario-de-vencimentos-de-contratos-financeiros/",
       "tickSize": 5,
       "pointValue": 0.2,

@@ -159,7 +159,7 @@ export function autopilotDecision(input: AutopilotInput): AutopilotDecision {
     if (quantity < input.lotSize || limit.times(quantity).gt(input.maxOrderValue))
       return hold(`sinal de compra, mas o dinheiro dela não cobre um lote a ${limit.toFixed(2)}.`);
     if (input.minOrderValue && limit.times(quantity).lt(input.minOrderValue))
-      return hold(`sinal de compra, mas a ordem (R$ ${limit.times(quantity).toFixed(2)}) é pequena demais: a corretagem pesaria mais de 1%. Espera juntar pelo menos R$ ${input.minOrderValue.toFixed(2)}.`);
+      return hold(`sinal de compra, mas a ordem (R$ ${limit.times(quantity).toFixed(2)}) é pequena demais: a corretagem pesaria muito no preço. Espera juntar pelo menos R$ ${input.minOrderValue.toFixed(2)}.`);
     return { action: "BUY", quantity, limitPrice: limit.toFixed(2), referencePrice: price.toDecimalPlaces(2).toFixed(2), indicators,
       reason: `${input.ticker}: compra automática (${why}; ${share >= BUY_PART ? "primeira metade, o resto só se cair mais" : `conselho: ${input.council?.text ?? input.context?.summary ?? ""}`}). Regra ${ruleVersion(input)}.` };
   };

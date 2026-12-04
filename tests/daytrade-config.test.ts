@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import raw from "../config/daytrade.json";
-import { dashConfigSchema, ownerExecutionSettingsSchema, paperReadiness, readiness, roomLimits } from "@/core/daytrade/config";
+import { dashConfigSchema, ownerExecutionSettingsSchema, paperReadiness, parseDashConfig, readiness, roomLimits } from "@/core/daytrade/config";
 import { runCycle, type CycleInput } from "@/core/daytrade/cycle";
 import { INITIAL_STATUS } from "@/core/daytrade/desks";
 import { WORKERS, type DeskWorker } from "@/core/daytrade/agents";
@@ -97,5 +97,18 @@ describe("DASH cycle", () => {
     expect(result.simulated).toHaveLength(1);
     // Without the contract's point value, the loss is unknown and the room refuses.
     expect(runCycle({ ...base, status, limits: roomLimits(ready), pointValue: null }, workers).simulated).toEqual([]);
+  });
+});
+
+describe("rolagem do mini índice", () => {
+  const win = (today: string) => parseDashConfig(raw, today).data!.instruments.find((i) => i.id === "WIN")!;
+
+  it("mantém o WINZ26 até a véspera da data marcada", () => {
+    expect(win("2026-12-14")).toMatchObject({ symbol: "WINZ26", expiresOn: "2026-12-16" });
+  });
+
+  it("passa sozinho para o WING27 a partir de 15/12/2026", () => {
+    expect(win("2026-12-15")).toMatchObject({ symbol: "WING27", expiresOn: "2027-02-17" });
+    expect(win("2027-01-05").symbol).toBe("WING27");
   });
 });

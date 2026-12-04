@@ -1,5 +1,7 @@
 # Viver de dividendos (Barsi) contra a regra em uso
 
+> **Atenção (04/12/2026):** os números abaixo foram medidos antes da correção da compra sem queda grande (`calmNearPct: 2`, versão 5.0.1). Rode `tests/research-dividends.test.ts` de novo para comparar.
+
 Gerado em 2026-10-29 por `tests/research-dividends.test.ts` (execução manual). Histórico oficial da B3 de 58 ações (ABCB4, ABEV3, ASAI3, AXIA3, B3SA3, BBAS3, BBDC4, BBSE3, BPAC11, BRAP4, BRKM5, CMIG4, CMIN3, CPFE3, CPLE6, CSAN3, CSNA3, CXSE3, CYRE3, EGIE3, EMBJ3, ENEV3, EQTL3, GGBR4, GOAU4, HYPE3, ITSA4, ITUB4, JBSS3, KLBN11, KLBN4, LREN3, MGLU3, MULT3, PETR3, PETR4, PRIO3, PSSA3, RADL3, RAIL3, RDOR3, RENT3, SANB11, SAPR4, SBSP3, SLCE3, SMTO3, SUZB3, TAEE11, TAEE4, TIMS3, TOTS3, UGPA3, USIM5, VALE3, VBBR3, VIVT3, WEGE3).
 
 **Plano:** R$ 100 por mês em cada ação, separadamente. Corretagem Genial R$ 0,99, taxas B3, spread e slippage, dividendos e JCP líquidos. Dividendos e JCP líquidos ficam no caixa e são reinvestidos nas compras seguintes. "Nunca vende" = segura tudo até o fim e é avaliado pelo valor de mercado. Dinheiro parado não rende.

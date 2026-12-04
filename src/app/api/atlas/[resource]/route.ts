@@ -4,6 +4,7 @@ import { loadLive, mutateLive } from "@/lib/live-view";
 import { loadCosts } from "@/lib/costs";
 import { loadDividendAgenda, confirmDividendReceipt } from "@/lib/dividend-agenda";
 import { cdiSince } from "@/lib/benchmark";
+import { loadLiveCompare } from "@/lib/live-compare";
 import { z } from "zod";
 import { ApiError, requireOwner } from "@/lib/auth";
 import { adminClient } from "@/lib/supabase";
@@ -76,6 +77,7 @@ export async function GET(request: Request, context: RouteContext) {
       return json(await cdiSince(z.iso.date().parse(url.searchParams.get("from"))));
     if (resource === "contribution") return json(await loadContribution(adminClient(), user.id));
     if (resource === "live") return json(await loadLive(adminClient(), user.id));
+    if (resource === "live-compare") return json(await loadLiveCompare(adminClient(), user.id));
     if (resource === "dividends") return json(await loadDividendAgenda(adminClient(), user.id));
     if (resource === "costs") return json(await loadCosts(adminClient(), user.id));
     if (resource === "notifications") {

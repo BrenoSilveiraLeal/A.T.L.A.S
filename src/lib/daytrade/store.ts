@@ -1,7 +1,7 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import raw from "../../../config/daytrade.json";
-import { dashConfigSchema, ownerExecutionSettingsSchema, paperReadiness, readiness, type DashConfig, type OwnerExecutionSettings } from "@/core/daytrade/config";
+import { dashConfigSchema, ownerExecutionSettingsSchema, paperReadiness, parseDashConfig, readiness, type DashConfig, type OwnerExecutionSettings } from "@/core/daytrade/config";
 import { INITIAL_STATUS, ORDER_STATES, type DashStatus } from "@/core/daytrade/desks";
 import type { JournalEntry } from "@/core/daytrade/cycle";
 import { ApiError } from "@/lib/auth";
@@ -13,7 +13,7 @@ import { dayTradeSession } from "@/core/daytrade/session";
  * gateway client is outside this code until the broker side exists (docs/daytrade/AGENTES.md).
  */
 export function dashConfig(): DashConfig {
-  const parsed = dashConfigSchema.safeParse(raw);
+  const parsed = parseDashConfig(raw);
   if (!parsed.success) throw new ApiError(500, "DASH_CONFIG_INVALID", `config/daytrade.json inválido: ${parsed.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ")}`);
   return parsed.data;
 }

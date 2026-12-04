@@ -1,7 +1,7 @@
 import { z } from "zod";
 import rawConfig from "../../../../../config/daytrade.json";
 import { B3_CALENDAR } from "@/core/b3-calendar";
-import { dashConfigSchema } from "@/core/daytrade/config";
+import { parseDashConfig } from "@/core/daytrade/config";
 import { dayTradeSession } from "@/core/daytrade/session";
 import { checkProfitDllGateway, failure, json, readBody } from "@/lib/http";
 import { required } from "@/lib/env";
@@ -26,7 +26,7 @@ const historySchema = z.object({
 export async function GET(request: Request) {
   try {
     checkProfitDllGateway(request);
-    const config = dashConfigSchema.parse(rawConfig);
+    const config = parseDashConfig(rawConfig).data!;
     const instrument = config.instruments.find((item) => item.enabled && item.verified && item.symbol);
     if (!instrument?.symbol)
       throw new ApiError(422, "INSTRUMENT_NOT_READY", "DASH sem contrato habilitado e verificado para o gateway.");
@@ -52,7 +52,7 @@ export async function POST(request: Request) {
     checkProfitDllGateway(request);
     const ownerId = required("ATLAS_OWNER_ID");
     const body = historySchema.parse(await readBody(request, 256 * 1024));
-    const config = dashConfigSchema.parse(rawConfig);
+    const config = parseDashConfig(rawConfig).data!;
     const instrument = config.instruments.find((item) => item.enabled && item.verified && item.symbol === body.instrument);
     if (!instrument?.symbol || instrument.tickSize === null)
       throw new ApiError(422, "INSTRUMENT_NOT_READY", "Contrato não está habilitado e verificado na configuração do DASH.");

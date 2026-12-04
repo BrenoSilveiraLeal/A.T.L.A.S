@@ -95,6 +95,11 @@ class DashCollectorTests(unittest.TestCase):
         max_delay_ms = collector.CONFIG["data"]["maxDelayMs"]
         self.assertLessEqual(received_ms - exchange_ms, max_delay_ms)
 
+    def test_contract_rolls_over_on_the_configured_date(self):
+        day = lambda d: collector.instrument(datetime(2026, 12, d).date())
+        self.assertEqual(day(14), ("WINZ26", "2026-12-16"))
+        self.assertEqual(day(15), ("WING27", "2027-02-17"))
+
 
 if __name__ == "__main__":
     unittest.main()

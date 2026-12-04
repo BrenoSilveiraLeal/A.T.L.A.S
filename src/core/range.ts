@@ -25,10 +25,12 @@ export interface RangeOptions {
   /**
    * Owner, 26/10/2026: the turn only matters after a big fall ("o gráfico naturalmente cai e sobe").
    * A big fall is the bottom at least `bigDropPct` below the highest close of the last `dropLookback`
-   * sessions. Without one (normal ups and downs): "skip" never buys, "near" buys only within `nearPct`
+   * sessions. Without one (normal ups and downs): "skip" never buys, "near" buys only within `calmNearPct`
    * of the 6-month low, "nearTurn" also needs the turn.
    */
   bigDropPct?: number; dropLookback?: number; calmBuy?: "skip" | "near" | "nearTurn";
+  /** "Encostado na mínima" without a big fall: up to this % above the low (defaults to nearPct). */
+  calmNearPct?: number;
   /**
    * Owner, 27/10/2026: "vender no melhor momento possível". Near the high, with `sellDropPct` the rise
    * has stopped only when the price is that % below the highest close since buying (instead of below
@@ -46,15 +48,18 @@ export interface RangeOptions {
 // to sell (waiting for a fall from the top, a trailing profit lock, letting it run past the high) beat
 // it in both 2023–2024 and 2025–2026 (docs/BACKTEST_VENDA.md, 27/10/2026); those options stay off.
 export const RANGE_SWING: RangeOptions = { window: 126, nearPct: 2, minGainPct: 3, confirmBuy: true, confirmSell: true, minUpShare: 0.6,
-  buyZonePct: 5, turnPct: 1, turnLookback: 10, rebuyBelowAvgPct: 3, bigDropPct: 8, dropLookback: 20, calmBuy: "near" };
+  buyZonePct: 5, turnPct: 1, turnLookback: 10, rebuyBelowAvgPct: 3, bigDropPct: 8, dropLookback: 20, calmBuy: "near", calmNearPct: 2 };
 // Owner, 29/10/2026: "seguir a ideia do Barsi... viver de dividendos". Holding for the dividends and
 // never selling beat selling near the high on 58 B3 stocks 2023–2026 (+26.7% against +20.7%,
 // docs/BACKTEST_DIVIDENDOS.md): buy up to 15% above the 6-month low once the fall turned, buy more
 // while it stays there (waiting for a further 3% dip left the money idle: +11.4%), keep the
 // dividends for the next purchases, sell only on a grave risk and never at a loss. The agent buys
 // half a part a day at most (core/autopilot BUY_PART).
+// 04/12/2026: widening nearPct to 15 had also widened "encostado na mínima" (no big fall, no turn
+// needed), buying up to 15% above the low while still falling; calmNearPct keeps that at 2%.
+// docs/BACKTEST_DIVIDENDOS.md was measured before this fix and has to be run again.
 export const RANGE_DEFAULTS: RangeOptions = { ...RANGE_SWING, nearPct: 15, buyZonePct: 15, rebuyBelowAvgPct: undefined, nearHighSell: false };
-export const RANGE_VERSION = "paper-autopilot-dividends-15/5.0.0";
+export const RANGE_VERSION = "paper-autopilot-dividends-15/5.0.1";
 /** Whether the rule in use sells near the 6-month high (false: holds for the dividends). */
 export const SELLS_NEAR_HIGH = RANGE_DEFAULTS.nearHighSell !== false;
 
@@ -104,8 +109,8 @@ export function turnState(closes: readonly number[], price: number, o: Pick<Rang
 
 /**
  * Whether the entry timing allows a purchase now (the price is already in the buy zone). After a big
- * fall it must have turned up; in normal ups and downs (`calmBuy`) it must be within `nearPct` of the
- * low. One place for the order, the boss, the council and the team meeting.
+ * fall it must have turned up; in normal ups and downs (`calmBuy`) it must be within `calmNearPct` of
+ * the low. One place for the order, the boss, the council and the team meeting.
  */
 export function entryCheck(closes: readonly number[], price: number, low: number, o: RangeOptions = RANGE_DEFAULTS) {
   const t = turnState(closes, price, o);
@@ -113,7 +118,7 @@ export function entryCheck(closes: readonly number[], price: number, low: number
   const drop = top > 0 ? 1 - t.bottom / top : 0;
   const big = o.bigDropPct === undefined || drop * 100 >= o.bigDropPct;
   const calm = !o.confirmBuy || big ? null : o.calmBuy ?? "skip";
-  const nearLow = low * (1 + o.nearPct / 100), turnAt = t.bottom * (1 + (o.turnPct ?? 0) / 100);
+  const nearLow = low * (1 + (o.calmNearPct ?? o.nearPct) / 100), turnAt = t.bottom * (1 + (o.turnPct ?? 0) / 100);
   const previous = closes[closes.length - 1], falling = previous !== undefined && price <= previous;
   const wait = !o.confirmBuy ? null
     : calm === "skip" ? "CALM_SKIP" as const

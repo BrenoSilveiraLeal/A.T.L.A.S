@@ -62,6 +62,8 @@ export const instrumentSchema = z.object({
   marginPerContract: money,
   verified: z.boolean(),
   specificationSource: officialB3Source.optional(),
+  /** The next series, taking over by itself from `from` (São Paulo date): same contract specification. */
+  rollover: z.object({ from: z.string().date(), symbol: z.string().regex(/^[A-Z0-9$]{3,12}$/), expiresOn: z.string().date() }).optional(),
 });
 
 export const dashConfigSchema = z.object({
@@ -97,6 +99,18 @@ export const dashConfigSchema = z.object({
   if (!c.instruments.some((i) => i.enabled)) ctx.addIssue({ code: "custom", path: ["instruments"], message: "Pelo menos um instrumento precisa estar habilitado." });
 });
 export type DashConfig = z.infer<typeof dashConfigSchema>;
+
+/**
+ * The settings file as it applies on `today` (São Paulo): an instrument whose rollover date arrived
+ * answers with the next series. The Python collector follows the same rule (dash_collector.instrument).
+ */
+export function parseDashConfig(raw: unknown, today = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date())) {
+  const parsed = dashConfigSchema.safeParse(raw);
+  if (!parsed.success) return parsed;
+  const instruments = parsed.data.instruments.map((i) => i.rollover && today >= i.rollover.from
+    ? { ...i, symbol: i.rollover.symbol, expiresOn: i.rollover.expiresOn, rollover: undefined } : i);
+  return { ...parsed, data: { ...parsed.data, instruments } };
+}
 
 /** What is still missing before the desks may work, in plain words (empty: ready to simulate). */
 export function readiness(config: DashConfig, requireApprovedStrategy = true): string[] {

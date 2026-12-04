@@ -63,9 +63,14 @@ def load_env() -> None:
             os.environ.setdefault(key.strip(), value.strip())
 
 
-def instrument() -> tuple[str, str | None]:
+def instrument(today: date | None = None) -> tuple[str, str | None]:
+    """The contract for today (São Paulo, UTC-3): from `rollover.from` on, the next series."""
+    today = today or (datetime.now(UTC) - timedelta(hours=3)).date()
     for item in CONFIG["instruments"]:
         if item.get("enabled") and item.get("verified") and item.get("symbol"):
+            rollover = item.get("rollover")
+            if rollover and today.isoformat() >= rollover["from"]:
+                return rollover["symbol"], rollover["expiresOn"]
             return item["symbol"], item.get("expiresOn")
     raise SystemExit("Nenhum contrato habilitado e verificado em config/daytrade.json.")
 
@@ -301,6 +306,10 @@ def live(symbol: str, expires_on: str | None, base: str, secret: str) -> None:
         day = datetime.fromtimestamp(now_utc_ms / 1000, timezone(timedelta(hours=-3))).date()
         first, last = day_window_server_ms(day, session_close(day, expires_on))
         if day != active_day:
+            if instrument(day)[0] != symbol:
+                # The watchdog (start-atlas.ps1) starts the collector again, now with the new series.
+                LOG.info("Rolagem: o contrato %s foi substituído; coletor encerrando para reiniciar.", symbol)
+                return
             active_day = day
             cursor_ms = session_cursor_ms(now_server_ms, first, last)
             seen_at_cursor, current, pending_closed = 0, None, []

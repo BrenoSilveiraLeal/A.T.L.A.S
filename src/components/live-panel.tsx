@@ -17,6 +17,38 @@ const STATUS: Record<string, string> = { PENDING: "preparando", DISPATCHED: "env
 const brl = (v: number | string) => formatBrl(Number(v).toFixed(2));
 const when = (v: string) => new Date(v).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", timeZone: "America/Sao_Paulo" });
 
+type Compare = { available: false; reason: string } | {
+  available: true; from: string; to: string | null; priceAt: string | null; invested: number; marketValue: number; atlasGain: number; cdiGain: number;
+};
+const day = (v: string) => v.split("-").reverse().join("/");
+
+/** The real money used so far against the same amounts in the CDI, on the same dates. */
+function CdiComparison() {
+  const [data, setData] = useState<Compare | null>(null);
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch("/api/atlas/live-compare", { signal: controller.signal }).then(async (r) => {
+      if (!r.ok) throw new Error();
+      const body = await r.json();
+      if (!controller.signal.aborted) setData(body);
+    }).catch(() => !controller.signal.aborted && setData({ available: false, reason: "Comparação indisponível agora." }));
+    return () => controller.abort();
+  }, []);
+  if (!data) return null;
+  if (!data.available) return <p className="muted">{data.reason}</p>;
+  return (
+    <>
+      <div className="live-money">
+        <div><span>Resultado do ATLAS</span><strong className={data.atlasGain > 0 ? "up" : data.atlasGain < 0 ? "down" : ""}>{brl(data.atlasGain)}</strong></div>
+        <div><span>No CDI teria rendido</span><strong>{brl(data.cdiGain)}</strong></div>
+        <div><span>Diferença para o CDI</span><strong className={data.atlasGain > data.cdiGain ? "up" : data.atlasGain < data.cdiGain ? "down" : ""}>{brl(data.atlasGain - data.cdiGain)}</strong></div>
+      </div>
+      <p className="muted">Desde {day(data.from)}, sobre {brl(data.invested)} em compras (o dinheiro parado fica de fora). Inclui taxas, vendas e proventos confirmados; sem imposto.
+        {data.priceAt ? ` Preço mais antigo usado: ${when(data.priceAt)}.` : ""}{data.to ? ` CDI publicado até ${day(data.to)}.` : ""}</p>
+    </>
+  );
+}
+
 /** Real money: per-agent budgets inside the ceiling, the three switches, positions and orders. */
 export function LivePanel({ connected }: { connected: boolean }) {
   const [live, setLive] = useState<Live | null>(null);
@@ -70,6 +102,7 @@ export function LivePanel({ connected }: { connected: boolean }) {
           <div><span>Livre para distribuir</span><strong>{brl(Math.max(0, free))}</strong></div>
         </div>
         {live.ceiling <= 0 && <p className="muted">Primeiro deposite na Genial e defina o teto em &quot;Dinheiro do ATLAS na Genial&quot;, na tela <Link href="/app/treasury">Tesouraria</Link>, com o mesmo valor que você depositou.</p>}
+        <CdiComparison />
         <div className="live-agents">
           {live.agents.filter((a) => !["DEAD", "FIRED"].includes(a.status)).map((a) => (
             <form key={a.id} className="live-agent" onSubmit={(e) => { e.preventDefault(); void send({ action: "budget", agentId: a.id, amount: budgets[a.id] ?? String(a.realBudget) }); }}>

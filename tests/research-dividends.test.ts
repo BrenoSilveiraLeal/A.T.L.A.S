@@ -15,8 +15,8 @@ const MONTHLY = 100;
 const PERIODS: [string, string, string][] = [["2023-01 a 2026-10", "0000", "9999"], ["2023–2024", "2023-01-01", "2024-12-31"], ["2025–2026", "2025-01-01", "2026-12-31"]];
 const pct = (x: number) => `${x >= 0 ? "+" : ""}${(x * 100).toFixed(1)}%`;
 const variants: [string, SimRule][] = [
-  ["EM USO: compra na baixa, vende perto da máxima de 6 meses", { kind: "range", options: RANGE_DEFAULTS }],
-  ["Barsi: compra na baixa depois da virada e nunca vende (dividendos no caixa)", { kind: "range", options: { ...RANGE_DEFAULTS, nearHighSell: false } }],
+  ["EM USO: compra na baixa e nunca vende (sem queda grande, só até 2% acima da mínima)", { kind: "range", options: RANGE_DEFAULTS }],
+  ["Antes da correção de 04/12/2026 (sem queda grande, até 15% acima da mínima)", { kind: "range", options: { ...RANGE_DEFAULTS, calmNearPct: undefined } }],
   ["Barsi sem esperar a baixa: compra todo mês e nunca vende", { kind: "monthly" }],
   ["Barsi: até 15% acima da mínima, esperando a virada, compra mais só 3% abaixo do preço médio, nunca vende",
     { kind: "range", options: { ...RANGE_DEFAULTS, nearHighSell: false, buyZonePct: 15, nearPct: 15 } }],
