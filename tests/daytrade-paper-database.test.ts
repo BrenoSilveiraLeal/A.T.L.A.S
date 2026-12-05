@@ -586,6 +586,21 @@ describe("DASH 10:30 shadow paper boundary", () => {
     expect((await shadow(630)).tradesToday).toBe(0);
   });
 
+  const from = async (first: number) => {
+    for (let minute = first; minute <= 628; minute++) await shadow(minute);
+    return shadow(629, { close: 100020, high: 100020 });
+  };
+
+  it("accepts a first trade as late as 09:05", async () => {
+    expect((await from(545)).action).toBe("ENTRY_QUEUED");
+    expect(await shadow(630)).toMatchObject({ action: "ENTRY_FILLED", validSample: true });
+  });
+
+  it("rejects a session that only starts at 09:06", async () => {
+    expect(await from(546)).toMatchObject({ action: "NO_ACTION", validSample: false });
+    expect((await shadow(630)).tradesToday).toBe(0);
+  });
+
   it("handles a short, a stop and the R$ 2/R$ 4 unverified outcomes", async () => {
     expect((await morning(99980)).action).toBe("ENTRY_QUEUED");
     expect(await shadow(630, { high: 100300 })).toMatchObject({ action: "STOP_EXIT", positionSide: 0, tradesToday: 1 });

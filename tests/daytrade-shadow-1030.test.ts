@@ -39,6 +39,14 @@ describe("continuação das 10:30, apenas pesquisa e simulação", () => {
     const bars = day(100200);
     expect(shadow1030(bars, 1)).toEqual(shadow1030(bars, 1));
   });
+
+  it("aceita abertura tardia até 09:05, mas não depois nem com lacuna", () => {
+    const from = (first: number) => day(100200).filter((bar) => bar.minute >= first);
+    expect(shadow1030(from(543), 1)).not.toBeNull();
+    expect(shadow1030(from(545), 1)).not.toBeNull();
+    expect(shadow1030(from(546), 1)).toBeNull();
+    expect(shadow1030(from(543).filter((bar) => bar.minute !== 560), 1)).toBeNull();
+  });
   it("M5 usa 10:25 e 17:30, com os mesmos instantes de fechamento", () => {
     expect(shadow1030(day(100200, 5), 5)).toMatchObject({ entryMinute: 630, exitMinute: 1050, reason: "TIME" });
   });
