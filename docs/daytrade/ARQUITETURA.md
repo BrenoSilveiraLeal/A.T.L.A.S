@@ -1,5 +1,13 @@
 # DASH — arquitetura do escritório Day Trade
 
+## Parada e retomada dos serviços neste Windows
+
+O monitor local pode reabrir o MetaTrader e religar o executor do ATLAS, que tem caminho de dinheiro real. Para parar **todos os serviços locais**, execute `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/stop-atlas.ps1` na raiz do projeto. Isso cria `%LOCALAPPDATA%\Atlas\atlas-stopped.flag`, encerra monitor, painel, executor, ponte, leitor de cotações, coletor e MetaTrader, e impede que o monitor ou `start-atlas.ps1` os reabram após um reinício. Confira os processos depois; uma ordem já enviada à corretora não é cancelada por esse comando.
+
+Para retomar deliberadamente, execute `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/resume-atlas.ps1`. Esse script remove o sinalizador, abre o MetaTrader e inicia o monitor; o monitor chama `start-atlas.ps1` para subir os serviços. Não remova o sinalizador à mão. A parada do DASH no painel é um controle separado e continua exigindo liberação manual do proprietário.
+
+`install-atlas-task.ps1` desativa primeiro a tarefa antiga `ATLAS-Vigia`; se faltar permissão administrativa para isso, aborta sem instalar entradas novas no registro `HKCU\...\Run`. Execute elevado para desativá-la ou peça ao administrador. Depois, a inicialização por `HKCU\...\Run` ocorre após login no Windows, não antes do login.
+
 ## Ajustes de 04/12/2026
 
 - A continuidade do setor de preço é exigida no pregão do último candle avaliado. Lacunas de pregões anteriores na janela de 600 barras não contaminam o atual; instrumento misturado, timestamps repetidos e lacunas no pregão atual ainda bloqueiam. A análise ORB já calcula VWAP e EMAs somente na sessão atual. Backtest e RPC paper mantêm suas próprias regras de lacuna.

@@ -5,7 +5,10 @@ export type ShadowTrade = { side: 1 | -1; entryMinute: number; exitMinute: numbe
 export function shadow1030(bars: readonly ShadowBar[], barMinutes: 1 | 5, pointValue = 0.2, slip = 5): ShadowTrade | null {
   const byMinute = new Map(bars.map((bar) => [bar.minute, bar]));
   const range: ShadowBar[] = [];
-  for (let minute = 540; minute < 600; minute += barMinutes) {
+  // M1 only: the first trade may come late (up to 09:05); after it no minute may be missing.
+  let open = 540;
+  while (barMinutes === 1 && open < 545 && !byMinute.has(open)) open++;
+  for (let minute = open; minute < 600; minute += barMinutes) {
     const bar = byMinute.get(minute);
     if (!bar) return null;
     range.push(bar);
