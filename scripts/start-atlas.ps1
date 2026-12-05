@@ -8,17 +8,13 @@ try {
   if (-not $acquired) { return }
 
 $root = Split-Path -Parent $PSScriptRoot
-$terminal = 'C:\Program Files\Genial Investimentos MetaTrader 5\terminal64.exe'
 $gatewayEnv = 'C:\Users\breno\AppData\Local\Atlas\gateway.env'
 Set-Location $root
 
 function Test-Port($port) { [bool](Get-NetTCPConnection -State Listen -LocalPort $port -ErrorAction SilentlyContinue) }
 function Test-Cmd($pattern) { [bool](Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -like $pattern }) }
 
-if (-not (Get-Process terminal64 -ErrorAction SilentlyContinue)) {
-  Start-Process $terminal
-  Start-Sleep 45   # tempo para o terminal logar com a senha salva
-}
+if (-not (Get-Process terminal64 -ErrorAction SilentlyContinue)) { return }
 
 if (-not (Test-Port 8785)) {
   foreach ($l in Get-Content $gatewayEnv) { if ($l -match '^([A-Z0-9_]+)=(.*)$') { [Environment]::SetEnvironmentVariable($matches[1], $matches[2], 'Process') } }
@@ -33,12 +29,12 @@ if (-not (Test-Port 8786) -and -not (Test-Cmd '*gateways/mt5/quotes_readonly.py*
 }
 
 if (-not (Test-Cmd '*scripts/run-local.mjs*')) {
-  Start-Process 'C:\Program Files\nodejs\npm.cmd' -ArgumentList 'run', 'local' -WorkingDirectory $root -WindowStyle Hidden
+  Start-Process 'C:\Program Files\nodejs\node.exe' -ArgumentList 'scripts/run-local.mjs' -WorkingDirectory $root -WindowStyle Hidden
   Start-Sleep 25
 }
 
 if (-not (Test-Cmd '*scripts/run-executor.mjs*')) {
-  Start-Process 'C:\Program Files\nodejs\npm.cmd' -ArgumentList 'run', 'executor' -WorkingDirectory $root -WindowStyle Hidden
+  Start-Process 'C:\Program Files\nodejs\node.exe' -ArgumentList 'scripts/run-executor.mjs' -WorkingDirectory $root -WindowStyle Hidden
 }
 
 # DASH (day trade, paper): coletor de dados do MT5, somente leitura. Importa o histórico e depois segue ao vivo.
