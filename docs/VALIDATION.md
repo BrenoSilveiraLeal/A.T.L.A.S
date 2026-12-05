@@ -1,5 +1,33 @@
 # Evidências da implementação e do Supabase
 
+## Continuação de 05/12/2026 — publicação e Windows
+
+### Comprovado
+
+- O push sem força levou `origin/main` a `63ca6e75c445ef5c597fc366db23d7c8a8892c46`. O checkout operacional foi atualizado por fast-forward; as cópias locais anteriores foram preservadas no stash `codex-pre-alinhamento-20261205`.
+- A publicação manual Vercel `dpl_BdqMcn7ezZ9G6MwQp12LAw6XdQK8` ficou `READY`, com `atlasagent.vercel.app` apontando para esse commit. Smoke anônimo: `/login` 200, `/daytrade` 307 para autenticação e `/api/daytrade/cycle` 401 sem segredo. Isso não substitui o fluxo AAL2 do proprietário.
+- No PC, `ATLAS-Vigia` estava `Disabled`. `install-atlas-task.ps1` concluiu sem erro e as entradas HKCU Run de MT5 e watchdog foram verificadas. Um teste com `Disable-ScheduledTask` simulado lançando `Access denied` confirmou que o instalador aborta antes de escrever no registro; a negativa real sem administrador não foi reproduzida porque a tarefa já estava desativada.
+- A parada persistente foi exercitada com `stop-atlas.ps1`, seguida de `resume-atlas.ps1`. Após `npm run build` no checkout operacional, o MT5 e os processos de monitor, painel, executor, ponte, leitor de cotações e coletor foram observados. As portas 3001, 8785 e 8786 estavam em escuta; `/login` local respondeu 200. O log do monitor registra início às 15:51; o coletor registra início às 15:51, sessão local e resumo de cinco minutos às 15:57, sem candles aceitos no sábado. Isso não testa o pregão ou um reboot.
+- Suspensão automática do plano Equilibrado: corrente alternada já estava em `0`; bateria foi alterada de 600 segundos para `0`, e ambos os índices foram confirmados por `powercfg /query`. A tarefa de usuário `ATLAS-Restore-Battery-Sleep-20261208` ficou `Ready` para restaurar os 10 minutos na terça-feira 08/12 às 00:10, com `StartWhenAvailable`; sua execução futura ainda não foi observada.
+- O banco continuava em `SIMULATED`, com `halted=true` e `execution_config` vazia. A migration `20261205183744_shadow_1030_late_open` já aplicada e a ausência de `EXECUTE` para `anon`/`authenticated` foram confirmadas na etapa anterior. O MT5 lista `WING27` como IBOVESPA MINI.
+
+### Só comprovável no pregão
+
+- Feed WINZ26 fresco e contínuo, cobertura de notícias, ciclos paper das 10h30 e ausência de fills reais durante 07/12. A listagem de WING27 não comprova que estará negociável na troca de 15/12. A recuperação automática após reiniciar o PC também não foi testada nesta sessão.
+
+### Não funcionou
+
+- `npm run dash:ready` saiu com código 1: `NÃO PRONTO PARA BACKTEST`. A parada manual permanece ativa e faltam confirmação e valores próprios de custos, capital paper, margem, perdas, exposição, slippage e horários. A cotação mais recente era de 04/12, sem frescor no sábado.
+- O relógio do Windows permaneceu cerca de 4,43 segundos atrasado frente a `time.windows.com` e `time.cloudflare.com` (`w32tm /stripchart`). `w32tm /resync` e `Set-Date` foram negados sem elevação; “Sincronizar agora” nas Configurações falhou com aviso de conectividade. Não foi declarada sincronização bem-sucedida.
+
+### Depende de mim (proprietário)
+
+- Informar e confirmar via MFA os valores e a fonte de custos/margem, capital paper, limites e horários do DASH. Nenhum valor foi estimado, nenhuma estratégia aprovada e nenhuma `execution_config` foi gravada nesta preparação.
+- Depois de resolver esses bloqueios e verificar o funcionamento local, liberar pessoalmente a parada em `atlasagent.vercel.app/daytrade`. Ela não foi liberada por código nem pelo banco.
+- Para corrigir o desvio do relógio, é necessária uma sincronização do Windows com permissão adequada ou solução do erro do serviço de horário. Revalidar após a correção; não afrouxar o filtro de frescor para compensar o desvio.
+
+O relato de “não houve push nem deploy” na seção histórica abaixo descreve a primeira tentativa restrita; foi resolvido nesta continuação.
+
 ## Preparação para 07/12/2026 — em andamento em 05/12
 
 ### Comprovado
