@@ -86,3 +86,11 @@ O navegador revelou erro 500 nas rotas dinâmicas: o servidor consumia uma lista
 O proprietário precisa definir sua senha e cadastrar/verificar TOTP pelo acesso inicial preparado. Ele escolheu manter aplicação e scheduler locais com Supabase Free; implantação e scheduler remoto foram adiados. O proprietário informou não possuir corretora nem API oficial; ainda são necessários acesso/contrato, feed e sessão elegíveis, integração/homologação de execução e confirmação independente de transferências. O projeto Supabase, o usuário e os segredos locais já estão configurados.
 
 A primeira execução do runner dentro do ambiente restrito não alcançou o Supabase (503). A mesma verificação por leitura passou com rede habilitada e o runner foi reiniciado nesse ambiente, recebendo `OK`. A revisão automática do Codex também bloqueou temporariamente uma chamada ao navegador por limite de uso; após a retomada, a verificação visual acima foi concluída.
+
+## 2026-12-05 — migration da pesquisa das 10h30 no remoto
+
+- Aplicada no projeto Supabase ATLAS pelo conector, só esta migration. O remoto registrou a versão `20261205175218`; o arquivo local `20261204204206_...` foi renomeado para a mesma versão.
+- Conferido: `dt_shadow_1030_state` e `dt_shadow_1030_fills` com RLS e vazias; `dt_apply_shadow_1030_bar` executável por `service_role`, não por `anon` nem `authenticated`.
+- Não usar `supabase db push` sem antes reconciliar o histórico: várias versões locais não constam no histórico remoto.
+- Parada do DASH continua ativa; produção continua em `464f9a4`.
+- Observação: no histórico M1 de WINZ26 gravado no banco, 13 de 23 pregões entre 03/11 e 04/12 começam entre 09:02 e 09:05. A regra exige o candle das 09:00 e 60 candles até 09:59, então esses dias seriam invalidados (`valid_sample=false`). A causa (abertura atrasada na bolsa ou ticks ausentes no MT5) não foi confirmada. A regra não foi alterada.
