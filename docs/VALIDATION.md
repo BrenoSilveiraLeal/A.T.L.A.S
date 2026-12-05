@@ -94,3 +94,10 @@ A primeira execução do runner dentro do ambiente restrito não alcançou o Sup
 - Não usar `supabase db push` sem antes reconciliar o histórico: várias versões locais não constam no histórico remoto.
 - Parada do DASH continua ativa; produção continua em `464f9a4`.
 - Observação: no histórico M1 de WINZ26 gravado no banco, 13 de 23 pregões entre 03/11 e 04/12 começam entre 09:02 e 09:05. A regra exige o candle das 09:00 e 60 candles até 09:59, então esses dias seriam invalidados (`valid_sample=false`). A causa (abertura atrasada na bolsa ou ticks ausentes no MT5) não foi confirmada. A regra não foi alterada.
+
+## 2026-12-05 — abertura tardia na pesquisa das 10h30 (preparado, não aplicado)
+
+- Causa verificada: em 22 pregões (03/11 a 04/12) a abertura, máxima, mínima, fechamento e volume dos M1 entre 09:00 e 09:04 gravados no banco são idênticos ao candle M5 das 09:00 do MT5. Nos dias que começam em 09:02–09:03 não há negócio anterior faltando.
+- A regra de referência (`win_lab.strat_c`) aceita 50 dos 60 minutos da faixa; o código ao vivo exigia 60 a partir de 09:00.
+- Correção proposta: primeiro candle até 09:05, no mínimo 55 na faixa, sem lacunas depois do primeiro. Parâmetros de entrada, stop, saída e limites inalterados.
+- Limite conhecido: um coletor ligado entre 09:00 e 09:05 não é distinguível de uma abertura tardia.
