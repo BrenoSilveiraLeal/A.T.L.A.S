@@ -9,6 +9,9 @@
 - O monitor local agora respeita `%LOCALAPPDATA%\Atlas\atlas-stopped.flag`. `scripts/stop-atlas.ps1` cria a parada persistente e encerra processos ATLAS e MetaTrader; `scripts/resume-atlas.ps1` remove a parada e os reinicia. A parada persiste após reinício do Windows. `install-atlas-task.ps1` aborta antes de criar entradas de inicialização se não conseguir desativar `ATLAS-Vigia`.
 - `npm ci` passou após habilitar rede. `npm run lint`, `npm run typecheck`, `npm test` (772 passaram, 15 ignorados) e `npm run build` passaram na cópia de integração. A análise sintática de quatro scripts PowerShell, `py_compile` do monitor e `git diff --check` passaram.
 - Aplicada remotamente somente a migration `shadow_1030_late_open`, registrada pelo Supabase como `20261205183744`; o arquivo local foi renomeado para esse ID. Consulta posterior à função confirmou `09:05` e `range_count >= 55`, `EXECUTE` apenas para `service_role` entre os três papéis conferidos, sem `EXECUTE` para `anon` nem `authenticated`.
+- Consulta ao banco: `dt_settings.mode=SIMULATED`, `halted=true`, `execution_config` vazia. O MT5 Genial abriu nesta sessão; na janela **Ativos**, a busca por `WING27` retornou um símbolo `IBOVESPA MINI`, com vencimento exibido em `2027.02.18`. Isso comprova que está listado no terminal, não que haverá cotação/negociação em 15/12.
+- A Vercel informou o deploy de produção `dpl_Dn23secXuBoX5CjqsTL9VtHXAKjB`, estado `READY`, associado a `e58819f`; a produção não foi alterada nesta preparação.
+- `powercfg /query SCHEME_CURRENT SUB_SLEEP STANDBYIDLE` mostrou suspensão em corrente alternada já desativada (`0`) e em bateria configurada para 600 segundos. O comando não prova o comportamento após reiniciar nem impede suspensão em bateria.
 
 ### Só comprovável no pregão
 
@@ -18,10 +21,17 @@
 
 - A primeira tentativa de `npm ci` falhou com `ENOTFOUND registry.npmjs.org` no ambiente restrito; a repetição com rede habilitada passou.
 - O ambiente de execução restringiu escrita no `.git` do checkout em OneDrive e acesso CIM. A integração foi feita numa cópia de trabalho gravável; instalação da inicialização e conferência dos processos exigem execução no Windows fora dessa restrição.
+- `git push origin main` falhou porque Git Credential Manager/MSYS não conseguiu iniciar no sandbox (`NtCreateDirectoryObject ... 0xC0000022`); a integração GitHub recusou criação de blobs com HTTP 403 (`Resource not accessible by integration`). O merge validado está apenas no `main` da cópia de integração; os arquivos alterados foram copiados para o checkout operacional, onde aparecem como mudanças locais. `origin/main` permanece `e58819f`; não foi publicado na Vercel.
+- `npm run dash:ready` no checkout operacional saiu com código 1 e `VEREDITO: NÃO PRONTO PARA BACKTEST`: parada manual ativa, `execution_config` vazia e custos, limites, capital paper e horários ainda sem confirmação. A cotação mais recente era de 04/12, esperada em fim de semana, e não comprova frescor na segunda.
+- `w32tm /query /status` e `w32tm /resync` retornaram `Acesso negado (0x80070005)`. `schtasks /query`, `reg query` e `Get-CimInstance` também falharam por restrição de acesso; por isso a tarefa, entradas de inicialização, processos e logs não foram certificados. O teste real de `Disable-ScheduledTask` sem administrador e o reinício automático após reboot não foram realizados.
+- A consulta `MetaTrader5.initialize()` pela sessão de comandos não concluiu; a disponibilidade de `WING27` foi verificada pela interface gráfica, sem consulta ao estado de negociação via API.
 
 ### Depende de mim (proprietário)
 
 - Liberar manualmente a parada em `atlasagent.vercel.app/daytrade` somente depois da confirmação das outras etapas. Nenhum código ou SQL desta preparação libera a parada.
+- Confirmar no painel, com MFA, os valores reais de custos, limites, capital paper e horários. Esta preparação não gravou `execution_config` nem aprovou estratégia. Não liberar a parada enquanto o deploy e o funcionamento local não estiverem comprovados.
+- Providenciar acesso de escrita ao repositório GitHub para publicar `main` e, em seguida, disparar o deploy manual na Vercel. A integração conectada atual retornou HTTP 403; não houve push nem deploy.
+- Sincronizar o relógio do Windows com permissão adequada, validar suspensão em bateria quando aplicável e testar reinício de todos os processos com o MetaTrader aberto. O monitor pode religar o executor real; use `scripts/stop-atlas.ps1` para parada persistente e confira o resultado.
 
 
 ## Atualização de 25/09/2026 — Paper Trading
