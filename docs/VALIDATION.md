@@ -1,5 +1,29 @@
 # Evidências da implementação e do Supabase
 
+## Preparação para 07/12/2026 — em andamento em 05/12
+
+### Comprovado
+
+- `origin/main` estava em `e58819f`; o checkout operacional não tinha alterações não commitadas em `scripts/`. A branch `claude/shadow-1030-abertura-tardia` estava em `a5f2c13` e foi integrada à branch de preparação junto dos scripts de monitoramento existentes.
+- O histórico remoto do projeto `bxikkprpvfirjlmnxqhh` registra a migration anterior como `20261205175218`. Antes da nova aplicação, `dt_apply_shadow_1030_bar(jsonb)` não continha `09:05`; `anon` e `authenticated` não tinham `EXECUTE`, e `service_role` tinha.
+- O monitor local agora respeita `%LOCALAPPDATA%\Atlas\atlas-stopped.flag`. `scripts/stop-atlas.ps1` cria a parada persistente e encerra processos ATLAS e MetaTrader; `scripts/resume-atlas.ps1` remove a parada e os reinicia. A parada persiste após reinício do Windows. `install-atlas-task.ps1` aborta antes de criar entradas de inicialização se não conseguir desativar `ATLAS-Vigia`.
+- `npm ci` passou após habilitar rede. `npm run lint`, `npm run typecheck`, `npm test` (772 passaram, 15 ignorados) e `npm run build` passaram na cópia de integração. A análise sintática de quatro scripts PowerShell, `py_compile` do monitor e `git diff --check` passaram.
+- Aplicada remotamente somente a migration `shadow_1030_late_open`, registrada pelo Supabase como `20261205183744`; o arquivo local foi renomeado para esse ID. Consulta posterior à função confirmou `09:05` e `range_count >= 55`, `EXECUTE` apenas para `service_role` entre os três papéis conferidos, sem `EXECUTE` para `anon` nem `authenticated`.
+
+### Só comprovável no pregão
+
+- Continuidade do feed, cobertura de notícias, ciclo paper e liberação persistente da parada após vários ciclos de mercado de segunda-feira, 07/12/2026.
+
+### Não funcionou
+
+- A primeira tentativa de `npm ci` falhou com `ENOTFOUND registry.npmjs.org` no ambiente restrito; a repetição com rede habilitada passou.
+- O ambiente de execução restringiu escrita no `.git` do checkout em OneDrive e acesso CIM. A integração foi feita numa cópia de trabalho gravável; instalação da inicialização e conferência dos processos exigem execução no Windows fora dessa restrição.
+
+### Depende de mim (proprietário)
+
+- Liberar manualmente a parada em `atlasagent.vercel.app/daytrade` somente depois da confirmação das outras etapas. Nenhum código ou SQL desta preparação libera a parada.
+
+
 ## Atualização de 25/09/2026 — Paper Trading
 
 O projeto Supabase usado na validação estava `INACTIVE` no começo da continuação; após restauração, o estado passou a `ACTIVE_HEALTHY`. A migration `20260925040950_atlas_paper_trading.sql` foi aplicada remotamente como versão `20260925040950`. As sete tabelas `paper_*` têm RLS ativo, `anon` não possui `SELECT` e `service_role` não possui `INSERT` direto; as mutações passam por RPCs restritas. O projeto tinha zero contas/ordens paper e zero ordens reais após a aplicação; `live_trading_enabled=false`. O Security Advisor apresentou apenas o aviso existente de proteção contra senhas vazadas desativada, recurso [documentado pelo Supabase](https://supabase.com/docs/guides/auth/password-security#password-strength-and-leaked-password-protection). O Performance Advisor apresentou avisos informativos de índices de chaves estrangeiras, sem bloqueio funcional; [orientação oficial](https://supabase.com/docs/guides/database/database-linter?lint=0001_unindexed_foreign_keys).

@@ -1,5 +1,5 @@
 # Configura inicializacao direta do MT5 e o monitor sem janela do Atlas.
-# Execute uma vez com PowerShell elevado para desativar a tarefa antiga.
+# Se a tarefa antiga exigir administrador, aborta antes de alterar a inicializacao.
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 $runKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
@@ -9,10 +9,15 @@ $watchdog = Join-Path $PSScriptRoot 'atlas-watchdog.pyw'
 foreach ($path in @($mt5, $pythonw, $watchdog)) {
   if (-not (Test-Path -LiteralPath $path)) { throw "Arquivo ausente: $path" }
 }
+$oldTask = Get-ScheduledTask -TaskName 'ATLAS-Vigia' -ErrorAction SilentlyContinue
+if ($oldTask -and $oldTask.State -ne 'Disabled') {
+  Disable-ScheduledTask -TaskName 'ATLAS-Vigia' -ErrorAction Stop | Out-Null
+  if ((Get-ScheduledTask -TaskName 'ATLAS-Vigia').State -ne 'Disabled') {
+    throw 'ATLAS-Vigia nao foi desativada; inicializacao nao instalada.'
+  }
+}
 New-ItemProperty -Path $runKey -Name 'Genial Investimentos MetaTrader 5' -Value "`"$mt5`"" -PropertyType String -Force | Out-Null
 New-ItemProperty -Path $runKey -Name 'ATLAS Watchdog' -Value "`"$pythonw`" `"$watchdog`"" -PropertyType String -Force | Out-Null
-$oldTask = Get-ScheduledTask -TaskName 'ATLAS-Vigia' -ErrorAction SilentlyContinue
-if ($oldTask) { Disable-ScheduledTask -TaskName 'ATLAS-Vigia' | Out-Null }
 if (-not (Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -like '*atlas-watchdog.pyw*' })) {
   Start-Process -FilePath $pythonw -ArgumentList "`"$watchdog`"" -WorkingDirectory $root
 }

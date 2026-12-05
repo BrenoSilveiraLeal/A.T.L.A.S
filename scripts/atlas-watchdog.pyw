@@ -18,6 +18,7 @@ SCRIPT = ROOT / "scripts" / "start-atlas.ps1"
 NO_WINDOW = subprocess.CREATE_NO_WINDOW
 LOG_DIR = Path(os.environ.get("LOCALAPPDATA", str(ROOT))) / "Atlas"
 LOG_DIR.mkdir(parents=True, exist_ok=True)
+STOP_FLAG = LOG_DIR / "atlas-stopped.flag"
 logger = logging.getLogger("atlas-watchdog")
 logger.setLevel(logging.INFO)
 handler = RotatingFileHandler(LOG_DIR / "atlas-watchdog.log", maxBytes=1_000_000, backupCount=3, encoding="utf-8")
@@ -43,6 +44,9 @@ def mt5_running():
 
 def maintain_atlas():
     while True:
+        if STOP_FLAG.exists():
+            logger.info("Parada manual ativa; monitor encerrado")
+            return
         try:
             if mt5_running():
                 result = subprocess.run(
@@ -75,6 +79,9 @@ def main():
     # Give the Windows startup entry time to launch MT5 before monitoring it.
     time.sleep(15)
     while True:
+        if STOP_FLAG.exists():
+            logger.info("Parada manual ativa; monitor encerrado")
+            return
         try:
             running = mt5_running()
             if running is True:

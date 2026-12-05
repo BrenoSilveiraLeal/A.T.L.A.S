@@ -8,6 +8,8 @@ try {
   if (-not $acquired) { return }
 
 $root = Split-Path -Parent $PSScriptRoot
+$stopFlag = Join-Path $env:LOCALAPPDATA 'Atlas\atlas-stopped.flag'
+if (Test-Path -LiteralPath $stopFlag) { return }
 $gatewayEnv = 'C:\Users\breno\AppData\Local\Atlas\gateway.env'
 Set-Location $root
 
