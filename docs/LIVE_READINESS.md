@@ -1,5 +1,7 @@
 # Live readiness — BLOCKED
 
+> **Atualização de 11/12/2026:** este documento descreve a prontidão até setembro de 2026. Desde o fim de outubro o escritório de ações opera dinheiro real na Genial (tabelas `live_*`, `src/lib/live.ts`). O estado atual, os riscos conhecidos e os próximos passos estão em [REVISAO_2026-12-11.md](REVISAO_2026-12-11.md). O day trade (DASH) continua sem envio de ordens.
+
 Atualizado em **25/09/2026**. O ATLAS tem Executor desacoplado, persistência de comandos/fills e ponte com o SDK Python oficial MT5 em desenvolvimento/validação local. **Não há conta de corretagem conectada nem homologação real.** A estratégia de agentes para live continua apenas de observação e persiste HOLD. O novo [Paper Trading](PAPER_TRADING.md) usa tabelas, ordens, fills e caixa virtuais distintos e não altera qualquer gate de live. Alterar `LIVE_TRADING_ENABLED` não substitui os demais gates nem transforma a ponte em sistema operacional.
 
 A API privada de uma corretora deixou de ser requisito principal. O caminho é ATLAS → Risk/OMS → Executor → gateway MT5 → corretora → B3. ProfitDLL e API oficial direta são alternativas futuras no mesmo contrato. Consulte a [decisão de integração](EXECUTION_GATEWAY_DECISION.md).

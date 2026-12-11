@@ -8,6 +8,7 @@ import { bookDivergence, custodyShortfalls, INSTRUMENT_BLOCKED, instrumentGaps, 
 import { adminClient } from "./supabase";
 import { required } from "./env";
 import { notify } from "./notify";
+import { isRiskExit, riskExitMode } from "@/core/risk-exit";
 
 /**
  * Real-money executor for Genial (runs on the owner's PC, next to MetaTrader). Each tick:
@@ -214,7 +215,9 @@ export async function runLive(now = new Date()) {
         // Owner rule: never sell below what was paid (fees included) plus a small margin.
         const cost = mine.reduce((sum, p) => sum + Number(p.cost), 0);
         const floor = minimumSellPrice(cost, qty);
-        if (Number(size.limit) < Number(floor)) { events.push(`${agent.name}: segurando; venda só a partir de R$ ${floor}`); continue; }
+        // Saída por risco grave (ATLAS_RISK_EXIT=live): the only sale allowed below the floor.
+        const riskExit = riskExitMode(process.env.ATLAS_RISK_EXIT) === "live" && isRiskExit(proposal?.reasoning_summary);
+        if (Number(size.limit) < Number(floor) && !riskExit) { events.push(`${agent.name}: segurando; venda só a partir de R$ ${floor}`); continue; }
         await send(agent.id, "SELL", size.quantity, size.limit, `${agent.name}: ${proposal?.reasoning_summary ?? "sinal de venda do piloto"}`, done.has(latest.id) ? null : latest.id);
       }
     } catch (error) {
