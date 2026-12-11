@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bookDivergence, instrumentGaps, liveQuote, custodyShortfalls, liveFee, liveIntent, minimumSellPrice, quoteProblem, sendOutcome, sizeLiveBuy, sizeLiveSell } from "@/core/live";
+import { executorSilence, EXECUTOR_SILENT_ALERT_MS, bookDivergence, instrumentGaps, liveQuote, custodyShortfalls, liveFee, liveIntent, minimumSellPrice, quoteProblem, sendOutcome, sizeLiveBuy, sizeLiveSell } from "@/core/live";
 
 describe("real-money sizing at Genial", () => {
   it("prices fees like the contract table", () => {
@@ -95,5 +95,16 @@ describe("never sell at a loss", () => {
     const net = 6 * price * (1 - 3 / 10000) - 0.99 - 215.26;
     expect(price).toBe(37.14);
     expect(net).toBeGreaterThanOrEqual(215.26 * 0.03);
+  });
+});
+
+describe("silent executor on the owner's PC", () => {
+  const now = Date.parse("2026-12-11T15:00:00Z");
+  it("warns only during the session and after ten silent minutes", () => {
+    expect(executorSilence("2026-12-11T14:59:40Z", now, true)).toBeNull();
+    expect(executorSilence("2026-12-11T14:45:00Z", now, true)).toBe(15);
+    expect(executorSilence("2026-12-11T14:45:00Z", now, false)).toBeNull();
+    expect(executorSilence(null, now, true)).toBe(Infinity);
+    expect(executorSilence(new Date(now - EXECUTOR_SILENT_ALERT_MS + 1000).toISOString(), now, true)).toBeNull();
   });
 });

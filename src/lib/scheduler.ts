@@ -17,6 +17,8 @@ import { holdTeamMeeting } from "./meeting";
 import { creditDividends } from "./dividends";
 import { notifyBigMoves } from "./movers";
 import { loadDashNewsSnapshot } from "./daytrade/news";
+import { b3Session } from "@/core/b3-calendar";
+import { executorSilence } from "@/core/live";
 
 /** Keep DASH supervision alive from the same cloud tick as the ATLAS scheduler. */
 async function runDashCycle() {
@@ -75,7 +77,11 @@ export async function runScheduler() {
   // in a purchase that never happened at Genial (26/10/2026).
   if (process.env.VERCEL) {
     const live = await db.from("live_settings").select("enabled").eq("owner_id", owner).maybeSingle();
-    if (live.data?.enabled) return { skipped: "LOCAL_EXECUTION" as const, jobs: [], dashCycle };
+    if (live.data?.enabled) {
+      // The cloud is the one place that notices the PC is off (11/12/2026 review).
+      await warnSilentExecutor().catch(() => undefined);
+      return { skipped: "LOCAL_EXECUTION" as const, jobs: [], dashCycle };
+    }
   }
   // Warm DASH's independent news cache through the existing scheduler; quote ingest stays read-only and fast.
   await loadDashNewsSnapshot(db, owner, true).catch(() => undefined);
@@ -294,6 +300,18 @@ export async function runScheduler() {
   await creditDividends(db, owner).catch(() => undefined);
   if (!process.env.VERCEL) await notifyBigMoves(db, owner).catch(() => undefined);
   return { jobs: results, dashCycle };
+
+  async function warnSilentExecutor() {
+    const now = new Date();
+    const sync = await db.from("live_sync").select("updated_at").eq("owner_id", owner).maybeSingle();
+    if (sync.error) return;
+    const silent = executorSilence(sync.data?.updated_at ?? null, now.getTime(), b3Session(now).status === "OPEN");
+    if (silent === null) return;
+    await notify({ level: "error", title: "Dinheiro real: o ATLAS do seu PC parou de conferir a Genial",
+      lines: [Number.isFinite(silent) ? `Última conferência há ${silent} minutos, com a bolsa aberta.` : "Ainda não houve nenhuma conferência, com a bolsa aberta.",
+        "Nada é comprado nem vendido enquanto isso. Confira se o PC está ligado, o MetaTrader aberto e o ATLAS rodando (scripts/start-atlas.ps1)."],
+      dedupeKey: "live:executor-silent", windowSeconds: 7200 });
+  }
 
   async function health(status: string, message: string) {
     const now = new Date();
