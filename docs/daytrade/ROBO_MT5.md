@@ -78,4 +78,12 @@ A margem de day trade do WIN é definida pela Genial e não é publicada; o rob�
    preencha o custo da nota, `DASH_TRADER_LIVE_CONFIRM` e `DASH_TRADER_MODE=live`, e rode `dash_trader.py status`
    para ver se alguma trava ainda bloqueia.
 
+## Rodar sozinho todo dia
+
+Uma vez, no PowerShell, na pasta do Atlas: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts\install-daytrade-robo.ps1`.
+Isso cria a tarefa `ATLAS-DayTrade-Robo`, que abre o robô sem janela de segunda a sexta às 9:45 (ou assim que o PC ligar,
+se estiver desligado nesse horário). Em feriado ele não acha candles e não opera. O PC precisa estar ligado, com o Windows
+logado e o MetaTrader aberto. Resumo: `scripts\daytrade-relatorio.cmd`. Remover:
+`Unregister-ScheduledTask -TaskName 'ATLAS-DayTrade-Robo' -Confirm:$false`.
+
 IR de day trade: 20% sobre o ganho líquido do mês, DARF 6015; o robô não calcula imposto.

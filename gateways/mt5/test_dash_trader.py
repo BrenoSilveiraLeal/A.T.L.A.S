@@ -276,6 +276,14 @@ class RobotTest(unittest.TestCase):
         self.assertEqual(api.sent, [])
         self.assertIn("margem do contrato", store.load_state(DAY)["notes"][-1])
 
+    def test_report_summarises_paper_days(self):
+        api = FakeMT5(breakout_day())
+        bot, store = self.make(api)
+        self.run_until(bot, api, 1070)
+        text = robot_module.report_text(store)
+        self.assertIn("Pregões acompanhados: 1", text)
+        self.assertIn("Simuladas (observe): 1 operações", text)
+
     def test_late_start_skips_the_day(self):
         api = FakeMT5(breakout_day())
         bot, store = self.make(api, mode="live", cost=2.0, paper=30)

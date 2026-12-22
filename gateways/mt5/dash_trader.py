@@ -11,6 +11,7 @@ Commands:
   python dash_trader.py run                 runs today's session until the market closes
   python dash_trader.py backtest FILE.csv   backtest on an MT5 export (no MT5 needed)
   python dash_trader.py export FILE.csv     exports WIN$N M5 candles from the terminal (read only)
+  python dash_trader.py report              summary of the recorded days and trades (no MT5 needed)
 
 Stop everything: create the file %LOCALAPPDATA%/Atlas/dash-trader/STOP (the robot closes its
 position and exits). A HALT file is written by the robot itself when the broker state is unclear;
@@ -559,6 +560,29 @@ def cmd_backtest(path: str, costs: list[float], minutes: int | None, settings: S
     return 0
 
 
+def report_text(store: Store) -> str:
+    days = sorted(store.folder.glob("state-*.json"))
+    lines = [f"Pregões acompanhados: {len(days)}"]
+    for path in days:
+        state = json.loads(path.read_text(encoding="utf-8"))
+        note = state["notes"][-1] if state.get("notes") else ("operação registrada" if state.get("position") else "sem decisão")
+        lines.append(f"  {state['day']}: {note}")
+    for kind, label in (("paper", "Simuladas (observe)"), ("live", "Reais")):
+        exits = [e for e in store.entries() if e.get("kind") == kind and e.get("event") == "exit"]
+        if not exits:
+            continue
+        net = [float(e.get("net", 0.0)) for e in exits]
+        gains, losses = sum(p for p in net if p > 0), -sum(p for p in net if p <= 0)
+        lines.append(f"{label}: {len(net)} operações | ganhos {sum(1 for p in net if p > 0)} | "
+                     f"total R$ {sum(net):.2f} | fator de lucro {gains / losses if losses else float('inf'):.2f}")
+        for e in exits:
+            side = "compra" if e.get("side", 0) > 0 else "venda"
+            lines.append(f"  {e['day']} {side} {e.get('reason', '')}: R$ {float(e.get('net', 0.0)):.2f}")
+    if not store.entries():
+        lines.append("Nenhuma operação simulada ainda (a regra fica de fora em cerca de 6 de cada 10 pregões).")
+    return "\n".join(lines)
+
+
 def cmd_export(path: str, settings: Settings) -> int:
     api = connect(settings)
     try:
@@ -588,11 +612,15 @@ def main(argv: list[str] | None = None) -> int:
     bt.add_argument("--minutes", type=int)
     ex = sub.add_parser("export")
     ex.add_argument("csv")
+    sub.add_parser("report")
     args = parser.parse_args(argv)
     load_env()
     settings = Settings.load()
     if args.command == "backtest":
         return cmd_backtest(args.csv, args.cost or [0.0, 2.0, 4.0], args.minutes, settings)
+    if args.command == "report":
+        print(report_text(Store(settings.data_dir)))
+        return 0
     configure_logging(settings.data_dir)
     if args.command == "status":
         return cmd_status(settings)
