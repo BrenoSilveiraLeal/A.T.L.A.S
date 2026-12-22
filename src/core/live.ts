@@ -120,3 +120,18 @@ export function minimumSellPrice(cost: number, quantity: number, marginPct = 3):
   const price = ((cost + fixed) / (quantity * (1 - LIVE.b3Bps / 10000))) * (1 + marginPct / 100);
   return (Math.ceil(price * 100 - 1e-9) / 100).toFixed(2);
 }
+
+/** How long the PC's executor may stay silent during the session before the cloud warns the owner. */
+export const EXECUTOR_SILENT_ALERT_MS = 10 * 60_000;
+
+/**
+ * Minutes since the PC's executor last checked Genial, when that is too long for an open session
+ * (11/12/2026 review: on 03/12 nothing was running on the PC and no one was told). The executor
+ * stamps live_sync every pass with the bridge up, about every 20 s. Null = fine or not applicable.
+ */
+export function executorSilence(lastSync: string | null | undefined, now: number, sessionOpen: boolean, limitMs = EXECUTOR_SILENT_ALERT_MS): number | null {
+  if (!sessionOpen) return null;
+  const last = lastSync ? Date.parse(lastSync) : NaN;
+  if (Number.isFinite(last) && now - last < limitMs) return null;
+  return Number.isFinite(last) ? Math.floor((now - last) / 60_000) : Infinity;
+}

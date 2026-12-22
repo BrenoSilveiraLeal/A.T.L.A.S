@@ -3,6 +3,7 @@ import type { MarketHistory, MarketQuote } from "@/providers/types";
 import { sma } from "./research";
 import type { ContextAction } from "./context";
 import { rangeDecision, RANGE_DEFAULTS, RANGE_VERSION, type RangeOptions } from "./range";
+import { RISK_EXIT_TAG } from "./risk-exit";
 
 /**
  * Deterministic paper-only rule. It is not a validated strategy and never feeds live
@@ -55,6 +56,13 @@ export interface AutopilotInput {
   minOrderValue?: number;
   /** Owner rule: never sell below this price (what was paid plus fees and a small margin). */
   minSellPrice?: string;
+  /**
+   * Saída por risco grave (core/risk-exit): with this on, a sale for a grave risk (context EXIT or
+   * `graveDanger`) may go below `minSellPrice`. Off keeps the owner's floor for every sale.
+   */
+  riskExitBelowCost?: boolean;
+  /** Company in court protection, bankrupt or with negative equity (core/risk-exit graveCompanyDanger). */
+  graveDanger?: string | null;
   slippageBps: number;
   stopLossPct: number;
   /** Rule-based context; it can only brake: block buys, halve size or force an exit. */
@@ -129,15 +137,19 @@ export function autopilotDecision(input: AutopilotInput): AutopilotDecision {
   const indicators = { sma20: fast, sma50: slow, price: price.toFixed(2) };
   const hold = (reason: string): AutopilotDecision => ({ action: "HOLD", reason: `${input.ticker}: ${reason}`, indicators });
   if (input.hasOpenOrder) return hold("ordem aberta aguardando execução.");
-  const sellAll = (why: string): AutopilotDecision => {
+  const sellAll = (why: string, grave = false): AutopilotDecision => {
     const limit = D.max(toTick(price.times(1 - (input.slippageBps + LIMIT_BUFFER_BPS) / 10000), tick, "down"), tick);
-    if (input.minSellPrice && limit.lt(input.minSellPrice))
+    const belowFloor = !!input.minSellPrice && limit.lt(input.minSellPrice);
+    if (belowFloor && !(grave && input.riskExitBelowCost))
       return hold(`queria vender (${why}), mas R$ ${limit.toFixed(2)} fica abaixo do que pagou com as taxas (mínimo R$ ${input.minSellPrice}). Segura até subir.`);
+    const tag = grave && input.riskExitBelowCost ? `; ${RISK_EXIT_TAG}${belowFloor ? ", mesmo abaixo do que pagou" : ""}` : "";
     return { action: "SELL", quantity: input.position.quantity, limitPrice: limit.toFixed(2),
       referencePrice: price.toDecimalPlaces(2).toFixed(2), indicators,
-      reason: `${input.ticker}: venda automática (${why}). Regra ${ruleVersion(input)}.` };
+      reason: `${input.ticker}: venda automática (${why}${tag}). Regra ${ruleVersion(input)}.` };
   };
-  if (input.context?.action === "EXIT" && input.position.quantity > 0) return sellAll(`contexto: ${input.context.summary}`);
+  if (input.context?.action === "EXIT" && input.position.quantity > 0) return sellAll(`contexto: ${input.context.summary}`, true);
+  // Off, a company in danger only blocks new purchases (core/committee); on, it is also sold.
+  if (input.riskExitBelowCost && input.graveDanger && input.position.quantity > 0) return sellAll(`empresa em perigo: ${input.graveDanger}`, true);
   const buy = (why: string): AutopilotDecision => {
     if (input.context?.action === "BLOCK_BUY" || input.context?.action === "EXIT")
       return hold(`sinal de compra bloqueado pelo contexto: ${input.context.summary}`);

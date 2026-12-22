@@ -2,7 +2,7 @@
 
 **Autonomous Trading & Learning Agent System** — plataforma pessoal de análise, agentes por ativo, controles de risco e auditoria para ações à vista B3.
 
-**Estado do projeto (08/11/2026):** análise e simulação estão configuradas para funcionar na nuvem; execução real permanece bloqueada. A ponte MT5 com o perfil Genial (`GENIAL_MT5_SWING`) foi validada somente para leitura e depende do PC ligado e do MetaTrader aberto. Nenhuma ordem real foi enviada e não há PIX automático. Consulte [LIVE_READINESS.md](docs/LIVE_READINESS.md) antes de qualquer operação real.
+**Estado do projeto (11/12/2026):** o escritório de ações opera **dinheiro real** na Genial desde o fim de outubro de 2026, pelo executor e pela ponte MT5 que rodam no PC do proprietário. Os limites são conferidos no banco (teto total, valor máximo por ordem, ordens por dia, uma ordem ativa por agente) e o botão de parar desliga o envio. O day trade (DASH) continua só com leitura e simulação: nenhuma ordem de day trade é enviada. Revisão, riscos conhecidos e próximos passos em [REVISAO_2026-12-11.md](docs/REVISAO_2026-12-11.md). As seções abaixo que falam em execução real "bloqueada" descrevem a instalação de setembro e outubro e estão sendo atualizadas.
 
 **Robô de day trade (22/12/2026):** `gateways/mt5/dash_trader.py` roda a regra das 10:30 no MetaTrader 5 Day Trade da Genial. O padrão é o modo `observe` (paper, sem ordens); o modo `live` só abre posição com todas as travas de [ROBO_MT5.md](docs/daytrade/ROBO_MT5.md) cumpridas. A estratégia não tem vantagem estatística comprovada.
 

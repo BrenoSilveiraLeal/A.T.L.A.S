@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { AUTOPILOT_VERSION, AutopilotError, autopilotDecision, STEADY_VERSION, TRAILING_VERSION, type AutopilotInput } from "@/core/autopilot";
 import type { MarketHistory, MarketQuote } from "@/providers/types";
+import { RISK_EXIT_TAG } from "@/core/risk-exit";
 
 const now = "2026-10-22T18:00:00.000Z";
 function market(closes: number[], price: string) {
@@ -95,6 +96,21 @@ describe("paper autopilot rule", () => {
     const context = autopilotDecision(input({ position, minSellPrice: "17.20", context: { action: "EXIT", summary: "notícia grave" } }, rising, "16.00"));
     expect(context.action).toBe("HOLD");
     expect(autopilotDecision(input({ position, trailing, minSellPrice: "15.00" }, rising, "16.00")).action).toBe("SELL");
+  });
+
+  it("sells below cost only for a grave risk and only with the risk exit on", () => {
+    const position = { quantity: 10, averageCost: "17" };
+    const exit = { position, minSellPrice: "17.20", context: { action: "EXIT" as const, summary: "recuperação judicial" } };
+    expect(autopilotDecision(input(exit, rising, "16.00")).action).toBe("HOLD");
+    const sold = autopilotDecision(input({ ...exit, riskExitBelowCost: true }, rising, "16.00"));
+    expect(sold).toMatchObject({ action: "SELL", quantity: 10 });
+    expect(sold.reason).toContain(RISK_EXIT_TAG);
+    const danger = { position, minSellPrice: "17.20", graveDanger: "Patrimônio negativo em 2025." };
+    expect(autopilotDecision(input(danger, rising, "16.00")).action).toBe("HOLD");
+    expect(autopilotDecision(input({ ...danger, riskExitBelowCost: true }, rising, "16.00"))).toMatchObject({ action: "SELL", quantity: 10 });
+    // An ordinary sale keeps the floor even with the risk exit on.
+    const trailing = { peak: "19.00", priorHigh: "17.00", everHeld: true, trailPct: 15 };
+    expect(autopilotDecision(input({ position, trailing, minSellPrice: "17.20", riskExitBelowCost: true }, rising, "16.00")).action).toBe("HOLD");
   });
 
   it("refuses stale or mismatched data instead of guessing", () => {

@@ -21,6 +21,7 @@ import { analysts } from "@/core/committee";
 import { focusOutlook, valuationFor } from "./market-data";
 import { collapse, inDistortion, RANGE_DEFAULTS } from "@/core/range";
 import { cachedCompanyHealth } from "./company-health";
+import { graveCompanyDanger, riskExitMode } from "@/core/risk-exit";
 import type { CorporateEvent } from "@/core/corporate-actions";
 import type { ContextAction } from "@/core/context";
 
@@ -132,6 +133,9 @@ export async function runPaperAutopilot(db: SupabaseClient, input: {
     fixedFee: Number(account.fee_fraction ?? 0) + (Number(quote.price) * 100 <= Number(rows(agent).budget) ? Number(account.fee_lot ?? 0) : 0),
     minOrderValue: MIN_ORDER_VALUE,
     minSellPrice: held.quantity > 0 ? minimumSellPrice(basis.toNumber(), held.quantity) : undefined,
+    // Saída por risco grave (ATLAS_RISK_EXIT=paper|live): grave risk may sell below the floor.
+    riskExitBelowCost: riskExitMode(process.env.ATLAS_RISK_EXIT) !== "off",
+    graveDanger: graveCompanyDanger(health),
     context, council: { fraction: council.consensus.fraction, text: council.consensus.text },
     // Owner's rule: buy near the 6-month low, sell near the 6-month high (never at a loss).
     range: trailing ? { closes: trailing.closes, levelCloses: trailing.levelCloses, history: nearLowHistory(trailing.closes, RANGE_DEFAULTS.window, RANGE_DEFAULTS.nearPct, 63) } : undefined,
