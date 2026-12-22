@@ -290,8 +290,8 @@ class Robot:
         margin = self.margin_per_contract(side, price)
         equity = float(get(info, "equity") or 0.0)
         free = float(get(info, "margin_free") or 0.0)
-        if margin is None:
-            out.append("O terminal não informou a margem do contrato")
+        if margin is None or margin <= 0:
+            out.append("O terminal não informou a margem do contrato (confira se é a conta Day Trade)")
         else:
             needed = margin * s.contracts + s.loss_buffer_trades * s.planned_loss()
             if equity < needed:

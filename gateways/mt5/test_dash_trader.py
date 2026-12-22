@@ -268,6 +268,14 @@ class RobotTest(unittest.TestCase):
         self.assertEqual(bot.step(), "STOPPED")
         self.assertEqual(api.positions, [])
 
+    def test_unknown_margin_blocks_live(self):
+        api = FakeMT5(breakout_day())
+        api.order_calc_margin = lambda *args: 0.0
+        bot, store = self.make(api, mode="live", cost=2.0, paper=30)
+        self.run_until(bot, api, 640)
+        self.assertEqual(api.sent, [])
+        self.assertIn("margem do contrato", store.load_state(DAY)["notes"][-1])
+
     def test_late_start_skips_the_day(self):
         api = FakeMT5(breakout_day())
         bot, store = self.make(api, mode="live", cost=2.0, paper=30)
