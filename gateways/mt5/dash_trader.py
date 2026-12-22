@@ -182,6 +182,21 @@ class Store:
         return total
 
     @property
+    def days_file(self) -> Path:
+        return self.folder / "dias.jsonl"
+
+    def save_bars(self, day: date, symbol: str, bars: list[tuple]) -> Path:
+        folder = self.folder / "candles"
+        folder.mkdir(exist_ok=True)
+        path = folder / f"{day.isoformat()}-{symbol}-M1.csv"
+        base = datetime(day.year, day.month, day.day, tzinfo=UTC)
+        with path.open("w", encoding="utf-8", newline="") as handle:
+            handle.write("time,open,high,low,close,tick_volume,real_volume\n")
+            for m, o, h, l, c in bars:
+                handle.write(f"{int((base + timedelta(minutes=m)).timestamp())},{o},{h},{l},{c},1,1\n")
+        return path
+
+    @property
     def stop_file(self) -> Path:
         return self.folder / "STOP"
 
@@ -193,6 +208,44 @@ class Store:
         if not self.halt_file.exists():
             self.halt_file.write_text(json.dumps({"reason": reason, "at": datetime.now(UTC).isoformat()}), encoding="utf-8")
         LOG.error("HALT: %s (apague %s só depois de conferir a conta)", reason, self.halt_file)
+
+
+# --------------------------------------------------------------------------- weekly self-check
+
+# Worst values seen in the 2023 to 06/2026 history (docs/daytrade/PESQUISA_ORB_WIN.md, cost R$ 2).
+HISTORY = {"profit_factor": 1.31, "expectancy": 12.0, "max_drawdown": 1335.0, "worst_losing_streak": 13}
+
+
+def review_text(store: Store, cost: float = 2.0) -> tuple[str, bool]:
+    """Compares the days recorded so far with the history. Returns (text, below_history)."""
+    days = [json.loads(line) for line in store.days_file.read_text(encoding="utf-8").splitlines()
+            if line.strip()] if store.days_file.exists() else []
+    net = [float(d["net"]) for d in days if d.get("side")]
+    if not days:
+        return "Revisão: nenhum pregão guardado ainda.", False
+    equity = peak = drawdown = 0.0
+    streak = worst = 0
+    for p in net:
+        equity += p
+        peak = max(peak, equity)
+        drawdown = max(drawdown, peak - equity)
+        streak = streak + 1 if p <= 0 else 0
+        worst = max(worst, streak)
+    gains, losses = sum(p for p in net if p > 0), -sum(p for p in net if p <= 0)
+    pf = gains / losses if losses else (float("inf") if gains else 0.0)
+    below = drawdown > HISTORY["max_drawdown"] or worst > HISTORY["worst_losing_streak"]
+    lines = [
+        f"Revisão: {len(days)} pregões guardados, {len(net)} com operação (a regra), total R$ {sum(net):.2f}",
+        f"  fator de lucro {pf:.2f} (histórico {HISTORY['profit_factor']:.2f}) | pior queda R$ {drawdown:.2f} "
+        f"(histórico R$ {HISTORY['max_drawdown']:.0f}) | perdas seguidas {worst} (histórico {HISTORY['worst_losing_streak']})",
+    ]
+    if below:
+        lines.append("  ALERTA: pior que o pior momento do histórico. Dinheiro real pausado (arquivo HALT).")
+    elif len(net) < 20:
+        lines.append(f"  Ainda é cedo: {len(net)} de 20 operações para comparar com o histórico.")
+    else:
+        lines.append("  Dentro do que o histórico mostrou.")
+    return "\n".join(lines), below
 
 
 # --------------------------------------------------------------------------- the robot
@@ -394,6 +447,33 @@ class Robot:
         self.store.save_state(state)
         LOG.info("Dia encerrado (%s): resultado líquido R$ %.2f (antes do IR)", reason, net)
 
+    # ---- end of day: keep the candles and what the rule did, then self-check
+    def archive_day(self, today: date, state: dict) -> None:
+        bars = self.bars_today(today, 24 * 60)
+        if not bars:
+            state["archived"] = True  # holiday or no data: nothing to keep
+            self.store.save_state(state)
+            return
+        self.store.save_bars(today, self.symbol, bars)
+        sig = rule.signal(bars, 1)
+        trade = rule.simulate_day(bars, 1, self.s.slippage_ticks, self.s.stop_points, day=today)
+        cost = self.s.cost_per_round_trip if self.s.cost_per_round_trip is not None else 2.0
+        window = [b for b in bars if rule.RANGE_START <= b[0] < rule.RANGE_END]
+        entry = {"day": today.isoformat(), "symbol": self.symbol, "bars": len(bars),
+                 "range_high": max((b[2] for b in window), default=None), "range_low": min((b[3] for b in window), default=None),
+                 "signal_close": sig.signal_close if sig else None, "side": trade.side if trade else 0,
+                 "exit_reason": trade.exit_reason if trade else None,
+                 "net": (trade.gross() - cost * self.s.contracts) if trade else 0.0, "cost_assumed": cost}
+        with self.store.days_file.open("a", encoding="utf-8") as handle:
+            handle.write(json.dumps(entry, ensure_ascii=False) + "\n")
+        state["archived"] = True
+        self.store.save_state(state)
+        text, below = review_text(self.store, cost)
+        (self.store.folder / "revisao.txt").write_text(text, encoding="utf-8")
+        LOG.info(text)
+        if below:
+            self.store.halt("REVIEW_BELOW_HISTORY")
+
     # ---- one pass of the loop
     def step(self) -> str:
         now = self.now()
@@ -408,6 +488,15 @@ class Robot:
             if live and state.get("position") and not state.get("closed"):
                 self.close_live(state, today, "STOP_FILE")
             return "STOPPED"
+
+        if minute >= self.s.hard_flat_at and not state.get("archived"):
+            if live and state.get("position") and not state.get("closed"):
+                self.close_live(state, today, "HARD_FLAT")
+            if not live and state.get("position") and not state.get("closed"):
+                pass  # the paper exit below records it first
+            else:
+                self.archive_day(today, state)
+                return "ARCHIVED"
 
         if live and state.get("position") and not state.get("closed"):
             position = self.our_position()
@@ -580,6 +669,7 @@ def report_text(store: Store) -> str:
             lines.append(f"  {e['day']} {side} {e.get('reason', '')}: R$ {float(e.get('net', 0.0)):.2f}")
     if not store.entries():
         lines.append("Nenhuma operação simulada ainda (a regra fica de fora em cerca de 6 de cada 10 pregões).")
+    lines.append(review_text(store)[0])
     return "\n".join(lines)
 
 

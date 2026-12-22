@@ -78,6 +78,14 @@ A margem de day trade do WIN é definida pela Genial e não é publicada; o rob�
    preencha o custo da nota, `DASH_TRADER_LIVE_CONFIRM` e `DASH_TRADER_MODE=live`, e rode `dash_trader.py status`
    para ver se alguma trava ainda bloqueia.
 
+## O que ele guarda para a gente melhorar a regra
+
+Às 17:50 de cada pregão o robô guarda os candles M1 do dia em `candles\` e uma linha em `dias.jsonl` com a faixa,
+o sinal e o resultado da regra. Depois compara o acumulado com o pior momento do histórico (queda de R$ 1.335 ou mais de
+13 perdas seguidas) e grava `revisao.txt`; se passar disso, cria `HALT` e o dinheiro real fica pausado. A regra NÃO se
+ajusta sozinha: com poucos dias isso só encaixaria no acaso. Os candles guardados servem para testar mudanças com
+`dash_trader.py backtest`, e uma mudança só entra depois desse teste e da decisão do proprietário.
+
 ## Rodar sozinho todo dia
 
 Uma vez, no PowerShell, na pasta do Atlas: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts\install-daytrade-robo.ps1`.

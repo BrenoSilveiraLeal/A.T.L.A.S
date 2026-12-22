@@ -284,6 +284,30 @@ class RobotTest(unittest.TestCase):
         self.assertIn("Pregões acompanhados: 1", text)
         self.assertIn("Simuladas (observe): 1 operações", text)
 
+    def test_end_of_day_keeps_candles_and_reviews(self):
+        api = FakeMT5(breakout_day())
+        bot, store = self.make(api)
+        statuses = self.run_until(bot, api, 1075)
+        self.assertIn("ARCHIVED", statuses)
+        self.assertEqual(api.sent, [])
+        self.assertTrue(list((self.folder / "candles").glob("2026-12-22-WING27-M1.csv")))
+        day = json.loads(store.days_file.read_text(encoding="utf-8").splitlines()[0])
+        self.assertEqual(day["side"], 1)
+        self.assertIn("Revisão", (self.folder / "revisao.txt").read_text(encoding="utf-8"))
+        self.assertFalse(store.halt_file.exists())
+        # the saved candles feed the same backtest
+        days = rule.load_csv(str(next((self.folder / "candles").glob("*.csv"))))
+        self.assertEqual(len(rule.backtest(days, 2.0, 1).trades), 1)
+
+    def test_review_pauses_real_money_when_worse_than_history(self):
+        store = robot_module.Store(self.folder)
+        with store.days_file.open("w", encoding="utf-8") as handle:
+            for i in range(14):
+                handle.write(json.dumps({"day": f"2027-01-{i + 1:02d}", "side": 1, "net": -54.0}) + "\n")
+        text, below = robot_module.review_text(store)
+        self.assertTrue(below)
+        self.assertIn("ALERTA", text)
+
     def test_late_start_skips_the_day(self):
         api = FakeMT5(breakout_day())
         bot, store = self.make(api, mode="live", cost=2.0, paper=30)
