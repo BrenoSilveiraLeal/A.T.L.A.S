@@ -1,0 +1,18 @@
+{
+  "$comment": "Robô de day trade do DASH no MT5 (gateways/mt5/dash_trader.py). Valores seguros por padrão: o modo 'observe' NUNCA envia ordens, só registra o que a regra faria (paper com dados reais do MT5). O modo 'live' só é aceito pela variável DASH_TRADER_MODE=live no .env.local e só abre posição se TODAS as travas abaixo passarem. Login, servidor e caminho do terminal ficam no .env.local, nunca aqui. Ver docs/daytrade/ROBO_MT5.md.",
+  "strategy": "shadow-1030-v1",
+  "contracts": 1,
+  "stopPoints": 250,
+  "slippageTicks": 1,
+  "maxTradesPerDay": 1,
+  "maxLossPerTradeBRL": 60,
+  "maxLossPerDayBRL": 60,
+  "maxLossPerMonthBRL": 300,
+  "lossBufferTrades": 15,
+  "entryDeadline": "10:35",
+  "flatAt": "17:35",
+  "hardFlatAt": "17:50",
+  "minPaperTrades": 20,
+  "costPerRoundTripBRL": null,
+  "costSource": null
+}
